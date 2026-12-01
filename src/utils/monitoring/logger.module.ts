@@ -221,7 +221,8 @@ export function customLogLevel(
   res: { statusCode: number },
   err?: Error
 ): 'info' | 'error' | 'silent' {
-  if (res.statusCode === 429 && req.refuseeParLeRateLimit) return 'silent'
+  // 429, ou 303 quand le refus renvoie l'app mobile vers son redirect_uri
+  if (req.refuseeParLeRateLimit) return 'silent'
   if (err || !res.statusCode || res.statusCode >= 500) return 'error'
   return 'info'
 }

@@ -1,0 +1,176 @@
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpStatus,
+  Injectable
+} from '@nestjs/common'
+import { ThrottlerException } from '@nestjs/throttler'
+import { Request, Response } from 'express'
+import { OidcService } from '../oidc-provider/oidc.service'
+import { pagePortail, STYLES_CARTE } from '../oidc-provider/page-portail'
+import { rootLogger, toEcsError } from '../utils/monitoring/logger.module'
+
+// Code OAuth prévu pour un refus temporaire (RFC 6749 §4.1.2.1). Jamais
+// invalid_grant : l'app mobile déconnecte l'utilisateur sur ce code.
+const ERREUR_OAUTH = 'temporarily_unavailable'
+
+const CHEMIN_AUTORISATION = /\/protocol\/openid-connect\/auth$/
+const CHEMIN_REPRISE = /\/protocol\/openid-connect\/auth\/([^/]+)$/
+const CHEMIN_RETOUR_IDP = /\/broker\/[^/]+\/endpoint$/
+
+interface DemandeDAutorisation {
+  clientId?: string
+  redirectUri?: string
+  state?: string
+  responseMode?: string
+}
+
+function chaine(valeur: unknown): string | undefined {
+  return typeof valeur === 'string' && valeur !== '' ? valeur : undefined
+}
+
+export function delaiEnMinutes(retryAfter: unknown): number | undefined {
+  const secondes = Number(retryAfter)
+  if (!Number.isFinite(secondes) || secondes <= 0) return undefined
+  return Math.ceil(secondes / 60)
+}
+
+function delaiLisible(minutes: number | undefined): string {
+  if (minutes === undefined) return 'quelques instants'
+  return `${minutes} minute${minutes > 1 ? 's' : ''}`
+}
+
+export function messageDeRefus(minutes: number | undefined): string {
+  return `Trop de requêtes, réessayez dans ${delaiLisible(minutes)}.`
+}
+
+function pageDeRefus(minutes: number | undefined): string {
+  const delai = delaiLisible(minutes)
+  return pagePortail(
+    `
+    <div class="container">
+      <h1>Portail de connexion</h1>
+      <p>Trop de requêtes ont été reçues depuis votre connexion.</p>
+      <p>Veuillez <b>réessayer dans ${delai}</b>.</p>
+    </div>`,
+    STYLES_CARTE
+  )
+}
+
+/**
+ * Réponse aux refus du rate limit, selon qui les reçoit :
+ * - l'app mobile en plein parcours de login : retour vers l'app avec une erreur
+ *   OAuth, sinon le navigateur ouvert par AppAuth reste bloqué sur la page de refus ;
+ * - un navigateur : page HTML en français avec le délai ;
+ * - les autres clients : le JSON habituel, complété du champ `error` OAuth.
+ */
+@Catch(ThrottlerException)
+@Injectable()
+export class RateLimitFilter implements ExceptionFilter {
+  constructor(private readonly oidcService: OidcService) {}
+
+  async catch(
+    exception: ThrottlerException,
+    host: ArgumentsHost
+  ): Promise<void> {
+    const req = host.switchToHttp().getRequest<Request>()
+    const res = host.switchToHttp().getResponse<Response>()
+    const minutes = delaiEnMinutes(res.getHeader('Retry-After'))
+    const description = messageDeRefus(minutes)
+
+    const retourVersLApp = await this.retourVersLApp(req, description)
+    if (retourVersLApp) {
+      res.redirect(HttpStatus.SEE_OTHER, retourVersLApp)
+      return
+    }
+
+    if (req.accepts(['json', 'html']) === 'html') {
+      res
+        .status(HttpStatus.TOO_MANY_REQUESTS)
+        .type('html')
+        .send(pageDeRefus(minutes))
+      return
+    }
+
+    res.status(HttpStatus.TOO_MANY_REQUESTS).json({
+      statusCode: HttpStatus.TOO_MANY_REQUESTS,
+      message: exception.message,
+      error: ERREUR_OAUTH,
+      error_description: description
+    })
+  }
+
+  private async retourVersLApp(
+    req: Request,
+    description: string
+  ): Promise<string | undefined> {
+    try {
+      const demande = await this.demandeDAutorisation(req)
+      if (!demande?.clientId || !demande.redirectUri) return undefined
+      if (demande.responseMode && demande.responseMode !== 'query') {
+        return undefined
+      }
+
+      const provider = this.oidcService.getProvider()
+      const client = await provider.Client.find(demande.clientId)
+      if (client?.applicationType !== 'native') return undefined
+      // Seule une redirect_uri enregistrée pour le client est suivie : sinon
+      // n'importe qui pourrait faire rediriger connect vers son propre site.
+      if (!client.redirectUriAllowed(demande.redirectUri)) return undefined
+
+      const url = new URL(demande.redirectUri)
+      url.searchParams.set('error', ERREUR_OAUTH)
+      url.searchParams.set('error_description', description)
+      if (demande.state) url.searchParams.set('state', demande.state)
+      url.searchParams.set('iss', provider.issuer)
+      return url.href
+    } catch (erreur) {
+      rootLogger.warn(
+        {
+          context: 'RateLimitFilter',
+          event: { action: 'rate_limit_retour_app_failed', outcome: 'failure' },
+          error: toEcsError(erreur)
+        },
+        'rate_limit_retour_app_failed'
+      )
+      return undefined
+    }
+  }
+
+  // Les paramètres de la demande du client : lus sur /auth, ou sur l'interaction
+  // pour les étapes suivantes (choix de l'IDP, retour de l'IDP, reprise).
+  private async demandeDAutorisation(
+    req: Request
+  ): Promise<DemandeDAutorisation | undefined> {
+    if (CHEMIN_AUTORISATION.test(req.path)) {
+      return {
+        clientId: chaine(req.query.client_id),
+        redirectUri: chaine(req.query.redirect_uri),
+        state: chaine(req.query.state),
+        responseMode: chaine(req.query.response_mode)
+      }
+    }
+
+    const interactionId = this.interactionId(req)
+    if (!interactionId) return undefined
+    const interaction = await this.oidcService.findInteraction(interactionId)
+    if (!interaction) return undefined
+    return {
+      clientId: chaine(interaction.params.client_id),
+      redirectUri: chaine(interaction.params.redirect_uri),
+      state: chaine(interaction.params.state),
+      responseMode: chaine(interaction.params.response_mode)
+    }
+  }
+
+  private interactionId(req: Request): string | undefined {
+    const parametre = chaine(req.params?.interactionId)
+    if (parametre) return parametre
+    const reprise = CHEMIN_REPRISE.exec(req.path)
+    if (reprise) return reprise[1]
+    // Au retour de l'IDP, le state est l'uid de l'interaction (cf. recoverInteraction).
+    if (CHEMIN_RETOUR_IDP.test(req.path)) return chaine(req.query.state)
+    return undefined
+  }
+}

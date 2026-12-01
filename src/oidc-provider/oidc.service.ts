@@ -16,6 +16,7 @@ import { Profil, User } from '../domain/user'
 import { PassEmploiAPIClient } from '../api/pass-emploi-api.client'
 import { RedisAdapter } from '../redis/redis.adapter'
 import { RedisInjectionToken } from '../redis/redis.provider'
+import { pagePortail, STYLES_CARTE } from './page-portail'
 import { OIDC_PROVIDER_MODULE, OidcProviderModule, Provider } from './provider'
 import {
   TokenExchangeGrant,
@@ -211,75 +212,25 @@ export class OidcService {
       jwks: this.jwks,
       renderError: (ctx, out, error) => {
         ctx.type = 'html'
-        ctx.body = `<!DOCTYPE html>
-        <html>
-        
-        <head>
-          <meta http-equiv="X-UA-Compatible" content="IE=edge">
-          <meta charset="utf-8">
-          <title>Portail de connexion</title>
-          <style>
-            @import url(https://fonts.googleapis.com/css?family=Roboto:400,100);
-        
-            body {
-              background-color: #f7f7ff;
-              font-family: Roboto, sans-serif;
-              margin-top: 100px;
-              margin-bottom: 25px
-            }
-        
-            .container {
-              background-color: #f9ffff;
-              width: 60vw;
-              text-align: center;
-              padding: 5px;
-              margin: 0 auto;
-              border-radius: 10px;
-              box-shadow: 0 0 10px rgb(59, 105, 209, 0.3);
-            }
-        
-            h1 {
-              font-weight: 1000;
-              color: rgb(59, 105, 209);
-              text-align: center;
-              font-size: 2.4em;
-              padding: 50px;
-            }
-            
-            p {
-              font-size: 1.3em;
-            }
-        
-            .footer-text {
-              margin-top: 50px;
-              color: rgb(126, 126, 130);
-            }
-        
-            a {
-              color: inherit;
-            }
-        
-            pre {
-              white-space: pre-wrap;
-              white-space: -moz-pre-wrap;
-              white-space: -pre-wrap;
-              white-space: -o-pre-wrap;
-              word-wrap: break-word;
-              margin: 0 0 0 1em;
-              text-indent: -1em
-            }
-          </style>
-        </head>
-        
-        <body>
-          <div class="container">
-            <h1>Portail de connexion</h1>
-            <p>Une erreur technique s'est produite, veuillez <b>recharger la page</b> ou contacter le support.</p>
-            ${this.logErrors(out, error)}
-          </div>
-        </body>
-        
-        </html>`
+        ctx.body = pagePortail(
+          `
+    <div class="container">
+      <h1>Portail de connexion</h1>
+      <p>Une erreur technique s'est produite, veuillez <b>recharger la page</b> ou contacter le support.</p>
+      ${this.logErrors(out, error)}
+    </div>`,
+          `${STYLES_CARTE}
+
+      pre {
+        white-space: pre-wrap;
+        white-space: -moz-pre-wrap;
+        white-space: -pre-wrap;
+        white-space: -o-pre-wrap;
+        word-wrap: break-word;
+        margin: 0 0 0 1em;
+        text-indent: -1em
+      }`
+        )
       },
       cookies: {
         // Lax (et pas None) pour le cookie d'interaction : sur le callback IDP
@@ -392,59 +343,43 @@ export class OidcService {
             // @param ctx - koa request context
             // @param form - form source (id=""op.logoutForm"") to be embedded in the page and submitted by
             //   the End-User
-            ctx.body = `<html>
+            ctx.body = pagePortail(
+              `
+    <div class="container">
+      ${form}
+      <button autofocus type="submit" form="op.logoutForm" value="yes" name="logout">Déconnexion...</button>
+    </div>
+    <script type="text/javascript">
+      document.querySelector('form[id="op.logoutForm"]').submit();
+    </script>`,
+              `
+      body {
+        text-align: center
+      }
 
-            <head>
-              <meta http-equiv="X-UA-Compatible" content="IE=edge">
-              <meta charset="utf-8">
-              <title>Portail de connexion</title>
-              <style>
-                @import url(https://fonts.googleapis.com/css?family=Roboto:400,100);
-            
-                body {
-                  background-color: #f7f7ff;
-                  font-family: Roboto, sans-serif;
-                  margin-top: 100px;
-                  margin-bottom: 25px;
-                  text-align: center
-                }
-            
-                .container {
-                  width: 40vw;
-                  padding: 5px;
-                  margin: 0 auto;
-                }
-            
-                button {
-                  border: none;
-                  outline: none;
-                  color: rgb(59, 105, 209);
-                  font-size: 14px;
-                  font-weight: 700;
-                  padding: 10px;
-                  width: 100%;
-                  border-radius: 10px;
-                  background-color: #ffffff;
-                }
-            
-                button:hover {
-                  background-color: rgb(59, 105, 209);
-                  color: white;
-                }
-              </style>
-            </head>
-            
-            <body>
-              <div class="container">
-                ${form}
-                <button autofocus type="submit" form="op.logoutForm" value="yes" name="logout">Déconnexion...</button>
-              </div>
-              <script type="text/javascript">
-                document.querySelector('form[id="op.logoutForm"]').submit();
-              </script>
-            </body>
-            
-            </html>`
+      .container {
+        width: 40vw;
+        padding: 5px;
+        margin: 0 auto;
+      }
+
+      button {
+        border: none;
+        outline: none;
+        color: rgb(59, 105, 209);
+        font-size: 14px;
+        font-weight: 700;
+        padding: 10px;
+        width: 100%;
+        border-radius: 10px;
+        background-color: #ffffff;
+      }
+
+      button:hover {
+        background-color: rgb(59, 105, 209);
+        color: white;
+      }`
+            )
           }
         }
       },

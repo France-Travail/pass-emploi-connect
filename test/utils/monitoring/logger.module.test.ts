@@ -81,6 +81,20 @@ describe('logger.module helpers', () => {
       expect(level).toEqual('silent')
     })
 
+    it("ne logue pas un refus du rate limit qui renvoie vers l'app", () => {
+      // Given
+      const req = { refuseeParLeRateLimit: true } as Parameters<
+        typeof customLogLevel
+      >[0]
+      const res = { statusCode: 303 }
+
+      // When
+      const level = customLogLevel(req, res)
+
+      // Then
+      expect(level).toEqual('silent')
+    })
+
     it('logue en info une réponse 429 qui ne vient pas du rate limit', () => {
       expect(customLogLevel({} as any, { statusCode: 429 })).toEqual('info')
     })
