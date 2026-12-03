@@ -41,8 +41,13 @@ function delaiLisible(minutes: number | undefined): string {
   return `${minutes} minute${minutes > 1 ? 's' : ''}`
 }
 
-export function messageDeRefus(minutes: number | undefined): string {
-  return `Trop de requêtes, réessayez dans ${delaiLisible(minutes)}.`
+// error_description s'adresse aux développeurs, en ASCII (RFC 6749 §4.1.2.1), pas
+// à l'utilisateur. Jamais le mot « minutes » : l'app y voit une horloge de téléphone
+// déréglée (isDeviceClockWrong) et affiche ce message-là au lieu de l'erreur.
+export function descriptionOAuth(retryAfter: unknown): string {
+  const secondes = Number(retryAfter)
+  if (!Number.isFinite(secondes) || secondes <= 0) return 'Rate limit exceeded.'
+  return `Rate limit exceeded. Retry-After: ${Math.ceil(secondes)}`
 }
 
 function pageDeRefus(minutes: number | undefined): string {
@@ -76,8 +81,9 @@ export class RateLimitFilter implements ExceptionFilter {
   ): Promise<void> {
     const req = host.switchToHttp().getRequest<Request>()
     const res = host.switchToHttp().getResponse<Response>()
-    const minutes = delaiEnMinutes(res.getHeader('Retry-After'))
-    const description = messageDeRefus(minutes)
+    const retryAfter = res.getHeader('Retry-After')
+    const minutes = delaiEnMinutes(retryAfter)
+    const description = descriptionOAuth(retryAfter)
 
     const retourVersLApp = await this.retourVersLApp(req, description)
     if (retourVersLApp) {

@@ -17,7 +17,7 @@ import { OidcController } from '../../src/oidc-provider/oidc.controller'
 import { OidcService } from '../../src/oidc-provider/oidc.service'
 import {
   delaiEnMinutes,
-  messageDeRefus,
+  descriptionOAuth,
   RateLimitFilter
 } from '../../src/rate-limit/rate-limit.filter'
 import { RateLimitGuard } from '../../src/rate-limit/rate-limit.guard'
@@ -195,7 +195,9 @@ describe('RateLimitFilter', () => {
       )
       expect(parametresDeRetour(response.headers.location)).toEqual({
         error: 'temporarily_unavailable',
-        error_description: 'Trop de requêtes, réessayez dans 1 minute.',
+        error_description: expect.stringMatching(
+          /^Rate limit exceeded\. Retry-After: \d+$/
+        ),
         state: 'state-auth',
         iss: ISSUER
       })
@@ -374,7 +376,9 @@ describe('RateLimitFilter', () => {
       statusCode: 429,
       message: 'Trop de requêtes, réessayez dans quelques instants.',
       error: 'temporarily_unavailable',
-      error_description: 'Trop de requêtes, réessayez dans 1 minute.'
+      error_description: expect.stringMatching(
+        /^Rate limit exceeded\. Retry-After: \d+$/
+      )
     })
     expect(Number(response.headers['retry-after'])).toBeGreaterThan(0)
   })
@@ -411,17 +415,15 @@ describe('delaiEnMinutes', () => {
   })
 })
 
-describe('messageDeRefus', () => {
-  it('accorde minute au pluriel', () => {
-    expect(messageDeRefus(1)).toBe('Trop de requêtes, réessayez dans 1 minute.')
-    expect(messageDeRefus(3)).toBe(
-      'Trop de requêtes, réessayez dans 3 minutes.'
+describe('descriptionOAuth', () => {
+  it('donne le délai en secondes, en ASCII', () => {
+    expect(descriptionOAuth('61.2')).toBe(
+      'Rate limit exceeded. Retry-After: 62'
     )
+    expect(descriptionOAuth(undefined)).toBe('Rate limit exceeded.')
   })
 
-  it('reste vague sans délai', () => {
-    expect(messageDeRefus(undefined)).toBe(
-      'Trop de requêtes, réessayez dans quelques instants.'
-    )
+  it("n'écrit jamais « minutes », que l'app prend pour une horloge déréglée", () => {
+    expect(descriptionOAuth(3600)).not.toContain('minute')
   })
 })
