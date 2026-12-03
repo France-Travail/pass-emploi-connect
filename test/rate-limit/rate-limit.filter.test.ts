@@ -16,7 +16,7 @@ import { MiloJeuneService } from '../../src/idp/milo-jeune/milo-jeune.service'
 import { OidcController } from '../../src/oidc-provider/oidc.controller'
 import { OidcService } from '../../src/oidc-provider/oidc.service'
 import {
-  delaiEnMinutes,
+  delaiLisible,
   descriptionOAuth,
   RateLimitFilter
 } from '../../src/rate-limit/rate-limit.filter'
@@ -352,7 +352,7 @@ describe('RateLimitFilter', () => {
     expect(response.status).toBe(HttpStatus.TOO_MANY_REQUESTS)
     expect(response.headers['content-type']).toContain('text/html')
     expect(response.text).toContain('<html lang="fr">')
-    expect(response.text).toContain('réessayer dans 1 minute')
+    expect(response.text).toMatch(/réessayer dans \d+ (secondes?|minute)</)
     expect(Number(response.headers['retry-after'])).toBeGreaterThan(0)
   })
 
@@ -398,19 +398,27 @@ describe('RateLimitFilter', () => {
   })
 })
 
-describe('delaiEnMinutes', () => {
-  it('arrondit Retry-After à la minute supérieure', () => {
-    expect([1, 60, 61, 600].map(delaiEnMinutes)).toEqual([1, 1, 2, 10])
+describe('delaiLisible', () => {
+  it('donne les secondes sous la minute', () => {
+    expect([1, 15, 59.2].map(delaiLisible)).toEqual([
+      '1 seconde',
+      '15 secondes',
+      '1 minute'
+    ])
   })
 
-  it('ignore un Retry-After absent ou invalide', () => {
-    expect([undefined, '', 'abc', 0, -5].map(delaiEnMinutes)).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined
+  it('arrondit à la minute supérieure au-delà', () => {
+    expect([60, 61, 600].map(delaiLisible)).toEqual([
+      '1 minute',
+      '2 minutes',
+      '10 minutes'
     ])
+  })
+
+  it('reste vague sans Retry-After valide', () => {
+    expect([undefined, '', 'abc', 0, -5].map(delaiLisible)).toEqual(
+      Array(5).fill('quelques instants')
+    )
   })
 })
 

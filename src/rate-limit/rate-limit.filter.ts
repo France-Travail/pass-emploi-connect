@@ -30,15 +30,16 @@ function chaine(valeur: unknown): string | undefined {
   return typeof valeur === 'string' && valeur !== '' ? valeur : undefined
 }
 
-export function delaiEnMinutes(retryAfter: unknown): number | undefined {
-  const secondes = Number(retryAfter)
-  if (!Number.isFinite(secondes) || secondes <= 0) return undefined
-  return Math.ceil(secondes / 60)
+// Même format que le web conseiller : secondes sous la minute, minutes au-delà.
+export function delaiLisible(retryAfter: unknown): string {
+  const secondes = Math.ceil(Number(retryAfter))
+  if (!Number.isFinite(secondes) || secondes <= 0) return 'quelques instants'
+  if (secondes < 60) return pluriel(secondes, 'seconde')
+  return pluriel(Math.ceil(secondes / 60), 'minute')
 }
 
-function delaiLisible(minutes: number | undefined): string {
-  if (minutes === undefined) return 'quelques instants'
-  return `${minutes} minute${minutes > 1 ? 's' : ''}`
+function pluriel(nombre: number, unite: string): string {
+  return `${nombre} ${unite}${nombre > 1 ? 's' : ''}`
 }
 
 // error_description s'adresse aux développeurs, en ASCII (RFC 6749 §4.1.2.1), pas
@@ -50,8 +51,8 @@ export function descriptionOAuth(retryAfter: unknown): string {
   return `Rate limit exceeded. Retry-After: ${Math.ceil(secondes)}`
 }
 
-function pageDeRefus(minutes: number | undefined): string {
-  const delai = delaiLisible(minutes)
+function pageDeRefus(retryAfter: unknown): string {
+  const delai = delaiLisible(retryAfter)
   return pagePortail(
     `
     <div class="container">
@@ -98,7 +99,7 @@ export class RateLimitFilter implements ExceptionFilter {
       res
         .status(HttpStatus.TOO_MANY_REQUESTS)
         .type('html')
-        .send(pageDeRefus(delaiEnMinutes(retryAfter)))
+        .send(pageDeRefus(retryAfter))
       return
     }
 
