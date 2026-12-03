@@ -68,7 +68,9 @@ function pageDeRefus(minutes: number | undefined): string {
  * - l'app mobile en plein parcours de login : retour vers l'app avec une erreur
  *   OAuth, sinon le navigateur ouvert par AppAuth reste bloqué sur la page de refus ;
  * - un navigateur : page HTML en français avec le délai ;
- * - les autres clients : le JSON habituel, complété du champ `error` OAuth.
+ * - les autres clients (dont /token) : le JSON d'origine, sans champ `error` OAuth.
+ *   L'app (5.3.0+) reconnaît le 429 à cette absence : avec un `error`, un refresh
+ *   refusé deviendrait une erreur générique, qui finit par déconnecter le jeune.
  */
 @Catch(ThrottlerException)
 @Injectable()
@@ -82,10 +84,11 @@ export class RateLimitFilter implements ExceptionFilter {
     const req = host.switchToHttp().getRequest<Request>()
     const res = host.switchToHttp().getResponse<Response>()
     const retryAfter = res.getHeader('Retry-After')
-    const minutes = delaiEnMinutes(retryAfter)
-    const description = descriptionOAuth(retryAfter)
 
-    const retourVersLApp = await this.retourVersLApp(req, description)
+    const retourVersLApp = await this.retourVersLApp(
+      req,
+      descriptionOAuth(retryAfter)
+    )
     if (retourVersLApp) {
       res.redirect(HttpStatus.SEE_OTHER, retourVersLApp)
       return
@@ -95,15 +98,13 @@ export class RateLimitFilter implements ExceptionFilter {
       res
         .status(HttpStatus.TOO_MANY_REQUESTS)
         .type('html')
-        .send(pageDeRefus(minutes))
+        .send(pageDeRefus(delaiEnMinutes(retryAfter)))
       return
     }
 
     res.status(HttpStatus.TOO_MANY_REQUESTS).json({
       statusCode: HttpStatus.TOO_MANY_REQUESTS,
-      message: exception.message,
-      error: ERREUR_OAUTH,
-      error_description: description
+      message: exception.message
     })
   }
 

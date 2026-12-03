@@ -356,7 +356,7 @@ describe('RateLimitFilter', () => {
     expect(Number(response.headers['retry-after'])).toBeGreaterThan(0)
   })
 
-  it('garde le JSON sur /token et y ajoute le champ error OAuth', async () => {
+  it("garde sur /token le JSON d'origine, sans champ error OAuth", async () => {
     // Given
     const ip = '10.10.0.10'
     await request(app.getHttpServer())
@@ -374,11 +374,7 @@ describe('RateLimitFilter', () => {
     expect(response.status).toBe(HttpStatus.TOO_MANY_REQUESTS)
     expect(response.body).toEqual({
       statusCode: 429,
-      message: 'Trop de requêtes, réessayez dans quelques instants.',
-      error: 'temporarily_unavailable',
-      error_description: expect.stringMatching(
-        /^Rate limit exceeded\. Retry-After: \d+$/
-      )
+      message: 'Trop de requêtes, réessayez dans quelques instants.'
     })
     expect(Number(response.headers['retry-after'])).toBeGreaterThan(0)
   })
@@ -395,7 +391,10 @@ describe('RateLimitFilter', () => {
 
     // Then
     expect(response.status).toBe(HttpStatus.TOO_MANY_REQUESTS)
-    expect(response.body.error).toBe('temporarily_unavailable')
+    expect(response.body).toEqual({
+      statusCode: 429,
+      message: 'Trop de requêtes, réessayez dans quelques instants.'
+    })
   })
 })
 
