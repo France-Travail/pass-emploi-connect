@@ -801,18 +801,38 @@ describe('RateLimitGuard', () => {
     })
   })
 
-  describe('avec IP_CLIENT_DEPUIS_FORWARDED actif', () => {
+
+describe('estUnPalierDeRefus', () => {
+  it('reconnaît les puissances de 10', () => {
+    expect([1, 10, 100, 1000].map(estUnPalierDeRefus)).toEqual([
+      true,
+      true,
+      true,
+      true
+    ])
+  })
+
+  it('écarte les autres nombres de refus', () => {
+    expect([0, -1, 2, 9, 11, 99, 101].map(estUnPalierDeRefus)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ])
+  })
+})
+
+  describe('résolution IP depuis Forwarded', () => {
     let app: INestApplication
 
     beforeAll(async () => {
-      // eslint-disable-next-line no-process-env
-      process.env.IP_CLIENT_DEPUIS_FORWARDED = 'true'
       app = await creerApplication(rateLimitDeTest(1))
     })
 
     afterAll(async () => {
-      // eslint-disable-next-line no-process-env
-      delete process.env.IP_CLIENT_DEPUIS_FORWARDED
       await app.close()
     })
 

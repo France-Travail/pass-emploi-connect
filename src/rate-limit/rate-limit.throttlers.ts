@@ -44,15 +44,14 @@ function estUneCreationInvite(context: ExecutionContext): boolean {
 
 function ipDuClient(
   _req: Record<string, unknown>,
-  context: ExecutionContext,
-  depuisForwarded: boolean
+  context: ExecutionContext
 ): string {
   const req = context.switchToHttp().getRequest<Request>()
   const headers: Record<string, string | undefined> = {
     forwarded: req.header('forwarded'),
     'x-real-ip': req.header('x-real-ip')
   }
-  return resoudreIpClient(depuisForwarded, headers, req.socket.remoteAddress)
+  return resoudreIpClient(headers, req.socket.remoteAddress)
 }
 
 export function cleDuThrottler(
@@ -75,7 +74,7 @@ export function creerThrottlers(
   const getTrackerIp = (
     _req: Record<string, unknown>,
     context: ExecutionContext
-  ): string => ipDuClient(_req, context, ipClientDepuisForwarded)
+  ): string => ipDuClient
 
   const throttlerIpToken: ThrottlerOptions[] =
     config.ip.limiteToken === undefined
