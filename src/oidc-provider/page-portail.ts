@@ -1,6 +1,3 @@
-// Mise en page commune aux pages HTML que connect sert lui-même : erreur OIDC,
-// déconnexion et refus du rate limit.
-
 export const STYLES_CARTE = `
       .container {
         background-color: #f9ffff;

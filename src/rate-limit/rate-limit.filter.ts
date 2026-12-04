@@ -11,9 +11,11 @@ import { OidcService } from '../oidc-provider/oidc.service'
 import { pagePortail, STYLES_CARTE } from '../oidc-provider/page-portail'
 import { rootLogger, toEcsError } from '../utils/monitoring/logger.module'
 
-// Code OAuth prévu pour un refus temporaire (RFC 6749 §4.1.2.1). Jamais
-// invalid_grant : l'app mobile déconnecte l'utilisateur sur ce code.
+// Code RFC 6749 §4.1.2.1 pour une surcharge temporaire. L'app mobile le reconnaît
+// tel quel pour afficher son bandeau « Trop de requêtes » : ne pas le changer.
 const ERREUR_OAUTH = 'temporarily_unavailable'
+// Au plus un log d'échec par minute : ce chemin est appelé à chaque refus.
+const INTERVALLE_LOG_ECHEC_MS = 60000
 
 const CHEMIN_AUTORISATION = /\/protocol\/openid-connect\/auth$/
 const CHEMIN_REPRISE = /\/protocol\/openid-connect\/auth\/([^/]+)$/
@@ -76,6 +78,8 @@ function pageDeRefus(retryAfter: unknown): string {
 @Catch(ThrottlerException)
 @Injectable()
 export class RateLimitFilter implements ExceptionFilter {
+  private dernierEchecLogue = 0
+
   constructor(private readonly oidcService: OidcService) {}
 
   async catch(
@@ -134,16 +138,25 @@ export class RateLimitFilter implements ExceptionFilter {
       url.searchParams.set('iss', provider.issuer)
       return url.href
     } catch (erreur) {
-      rootLogger.warn(
-        {
-          context: 'RateLimitFilter',
-          event: { action: 'rate_limit_retour_app_failed', outcome: 'failure' },
-          error: toEcsError(erreur)
-        },
-        'rate_limit_retour_app_failed'
-      )
+      this.loguerEchec(erreur)
       return undefined
     }
+  }
+
+  private loguerEchec(erreur: unknown): void {
+    const maintenant = Date.now()
+    if (maintenant - this.dernierEchecLogue < INTERVALLE_LOG_ECHEC_MS) {
+      return
+    }
+    this.dernierEchecLogue = maintenant
+    rootLogger.warn(
+      {
+        context: 'RateLimitFilter',
+        event: { action: 'rate_limit_retour_app_failed', outcome: 'failure' },
+        error: toEcsError(erreur)
+      },
+      'rate_limit_retour_app_failed'
+    )
   }
 
   // Les paramètres de la demande du client : lus sur /auth, ou sur l'interaction

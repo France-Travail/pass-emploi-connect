@@ -313,7 +313,7 @@ describe('RateLimitFilter', () => {
       expect(response.headers['content-type']).toContain('text/html')
     })
 
-    it("et retombe sur la réponse de refus si l'interaction est illisible", async () => {
+    it("et retombe sur la réponse de refus si l'interaction est illisible, avec un seul log par minute", async () => {
       // Given
       const ip = '10.10.0.8'
       await epuiserLeQuotaIp(ip)
@@ -326,14 +326,17 @@ describe('RateLimitFilter', () => {
       const response = await request(app.getHttpServer())
         .get(`/invite/connect/${interactionApp.uid}`)
         .set('x-real-ip', ip)
+      await request(app.getHttpServer())
+        .get(`/invite/connect/${interactionApp.uid}`)
+        .set('x-real-ip', ip)
 
       // Then
       expect(response.status).toBe(HttpStatus.TOO_MANY_REQUESTS)
       expect(
         loggerWarn
           .getCalls()
-          .some(call => call.args[1] === 'rate_limit_retour_app_failed')
-      ).toBe(true)
+          .filter(call => call.args[1] === 'rate_limit_retour_app_failed')
+      ).toHaveLength(1)
     })
   })
 
