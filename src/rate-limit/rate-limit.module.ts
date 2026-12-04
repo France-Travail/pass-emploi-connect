@@ -52,7 +52,6 @@ class RateLimitConfigModule {}
                 config,
                 lireClientsServeur(configService),
                 configService.get<boolean>('ipClientDepuisForwarded') ?? false
-              )
             }
           : { throttlers: [] }
     })

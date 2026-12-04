@@ -1,14 +1,9 @@
 import { isIP } from 'node:net'
 
 export function resoudreIpClient(
-  depuisForwarded: boolean,
   headers: Record<string, string | undefined>,
   remoteAddress?: string
 ): string {
-  if (!depuisForwarded) {
-    return headers['x-real-ip'] ?? remoteAddress ?? ''
-  }
-
   const forwarded = headers.forwarded
   if (forwarded) {
     const ip = extraireIpDeForwarded(forwarded)

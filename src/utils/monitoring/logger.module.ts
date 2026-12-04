@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 import { DynamicModule } from '@nestjs/common'
-import { ConfigService } from '@nestjs/config'
 import { Request } from 'express'
 import { IncomingMessage } from 'node:http'
 import { LoggerModule } from 'nestjs-pino'
@@ -53,18 +52,14 @@ export const pinoSerializers = {
     stack_trace: err.stack,
     ...(err.code && { code: err.code })
   }),
-  req: (req: Request): Record<string, unknown> => {
-    // eslint-disable-next-line no-process-env
-    const ipClientDepuisForwarded =
-      process.env.IP_CLIENT_DEPUIS_FORWARDED === 'true'
+  req: (req: IncomingMessage): Record<string, unknown> => {
     const headers: Record<string, string | undefined> = {
-      forwarded: req.header('forwarded'),
-      'x-real-ip': req.header('x-real-ip')
+      forwarded: req.headers.forwarded as string | undefined,
+      'x-real-ip': req.headers['x-real-ip'] as string | undefined
     }
     const clientIp = resoudreIpClient(
-      ipClientDepuisForwarded,
       headers,
-      req.socket.remoteAddress
+      (req.socket as { remoteAddress?: string }).remoteAddress
     )
     return { client_ip: clientIp }
   }
