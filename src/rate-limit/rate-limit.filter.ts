@@ -17,7 +17,7 @@ const ERREUR_OAUTH = 'temporarily_unavailable'
 // Au plus un log d'échec par minute : ce chemin est appelé à chaque refus.
 const INTERVALLE_LOG_ECHEC_MS = 60000
 
-const CHEMIN_AUTORISATION = /\/protocol\/openid-connect\/auth$/
+const CHEMIN_AUTORISATION = '/protocol/openid-connect/auth'
 const CHEMIN_REPRISE = /\/protocol\/openid-connect\/auth\/([^/]+)$/
 const CHEMIN_RETOUR_IDP = /\/broker\/[^/]+\/endpoint$/
 
@@ -164,7 +164,7 @@ export class RateLimitFilter implements ExceptionFilter {
   private async demandeDAutorisation(
     req: Request
   ): Promise<DemandeDAutorisation | undefined> {
-    if (CHEMIN_AUTORISATION.test(req.path)) {
+    if (req.path.endsWith(CHEMIN_AUTORISATION)) {
       return {
         clientId: chaine(req.query.client_id),
         redirectUri: chaine(req.query.redirect_uri),
