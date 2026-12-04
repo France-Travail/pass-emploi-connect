@@ -49,7 +49,10 @@ function ipDuClient(
   const req = context.switchToHttp().getRequest<Request>()
   return (
     resoudreIpClient(
-      { forwarded: req.header('forwarded'), 'x-real-ip': req.header('x-real-ip') },
+      {
+        forwarded: req.header('forwarded'),
+        'x-real-ip': req.header('x-real-ip')
+      },
       req.socket.remoteAddress
     ) ?? ''
   )
