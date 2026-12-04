@@ -1,11 +1,13 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 import { DynamicModule } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { Request } from 'express'
 import { IncomingMessage } from 'node:http'
 import { LoggerModule } from 'nestjs-pino'
 import pino, { LoggerOptions, Logger as PinoInstance } from 'pino'
 import { ReqId } from 'pino-http'
 import { v4 as uuidV4 } from 'uuid'
+import { resoudreIpClient } from '../ip-client'
 import type { RequeteRefuseeParLeRateLimit } from '../../rate-limit/rate-limit.guard'
 import { getAPMInstance } from './apm.init'
 import { ContextKey, getContextValue } from './request-context'
@@ -50,7 +52,22 @@ export const pinoSerializers = {
     message: err.message,
     stack_trace: err.stack,
     ...(err.code && { code: err.code })
-  })
+  }),
+  req: (req: Request): Record<string, unknown> => {
+    // eslint-disable-next-line no-process-env
+    const ipClientDepuisForwarded =
+      process.env.IP_CLIENT_DEPUIS_FORWARDED === 'true'
+    const headers: Record<string, string | undefined> = {
+      forwarded: req.header('forwarded'),
+      'x-real-ip': req.header('x-real-ip')
+    }
+    const clientIp = resoudreIpClient(
+      ipClientDepuisForwarded,
+      headers,
+      req.socket.remoteAddress
+    )
+    return { client_ip: clientIp }
+  }
 }
 
 // Mixin : injecté sur chaque log. trace.id APM, user.* et interaction_id depuis
@@ -229,6 +246,9 @@ export function customLogLevel(
 
 const pinoHttpOptions = {
   logger: rootLogger,
+  serializers: {
+    req: pinoSerializers.req
+  },
   autoLogging: {
     ignore: (req: IncomingMessage): boolean =>
       req.url?.endsWith('/health') ?? false

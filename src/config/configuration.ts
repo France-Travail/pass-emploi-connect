@@ -32,6 +32,7 @@ type Idp = Record<IdpConfigIdentifier, IdpConfig>
 export interface Configuration {
   clients: Client
   idps: Idp
+  ipClientDepuisForwarded?: boolean
   rateLimit?: {
     actif?: boolean
     redisUrl?: string
@@ -76,6 +77,8 @@ export default () => {
     // Opt-in strict : mode non accompagné FT jeune (DEMANDEUR_D_EMPLOI / ESPACE_CANDIDAT) actif seulement si 'true'
     ftJeuneModeNonAccompagneActif:
       process.env.FT_JEUNE_MODE_NON_ACCOMPAGNE_ACTIF === 'true',
+    ipClientDepuisForwarded:
+      process.env.IP_CLIENT_DEPUIS_FORWARDED === 'true',
     port: process.env.PORT ? parseInt(process.env.PORT, 10) : 5050,
     publicAddress:
       process.env.PUBLIC_ADDRESS ||

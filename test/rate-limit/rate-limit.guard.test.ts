@@ -800,6 +800,39 @@ describe('RateLimitGuard', () => {
       }
     })
   })
+
+  describe('avec IP_CLIENT_DEPUIS_FORWARDED actif', () => {
+    let app: INestApplication
+
+    beforeAll(async () => {
+      // eslint-disable-next-line no-process-env
+      process.env.IP_CLIENT_DEPUIS_FORWARDED = 'true'
+      app = await creerApplication(rateLimitDeTest(1))
+    })
+
+    afterAll(async () => {
+      // eslint-disable-next-line no-process-env
+      delete process.env.IP_CLIENT_DEPUIS_FORWARDED
+      await app.close()
+    })
+
+    it('distingue deux IP dans Forwarded', async () => {
+      // Given
+      for (let i = 0; i < 3; i++) {
+        await request(app.getHttpServer())
+          .get(ROUTE_IDP)
+          .set('forwarded', 'for=10.7.0.1')
+          .set('x-real-ip', '95.111.137.7')
+      }
+
+      // When - Then
+      await request(app.getHttpServer())
+        .get(ROUTE_IDP)
+        .set('forwarded', 'for=10.7.0.2')
+        .set('x-real-ip', '95.111.137.7')
+        .expect(HttpStatus.TEMPORARY_REDIRECT)
+    })
+  })
 })
 
 describe('estUnPalierDeRefus', () => {
