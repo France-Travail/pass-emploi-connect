@@ -50,7 +50,8 @@ class RateLimitConfigModule {}
               storage: new RateLimitRedisStorage(redis),
               throttlers: creerThrottlers(
                 config,
-                lireClientsServeur(configService)
+                lireClientsServeur(configService),
+                configService.get<boolean>('ipClientDepuisForwarded') ?? false
               )
             }
           : { throttlers: [] }

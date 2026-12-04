@@ -2,6 +2,7 @@ import { ExecutionContext } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { normalizeIp, ThrottlerOptions } from '@nestjs/throttler'
 import { Request } from 'express'
+import { resoudreIpClient } from '../utils/ip-client'
 import {
   estUnClientServeurAuthentifie,
   IdentifiantsClient
@@ -43,10 +44,15 @@ function estUneCreationInvite(context: ExecutionContext): boolean {
 
 function ipDuClient(
   _req: Record<string, unknown>,
-  context: ExecutionContext
+  context: ExecutionContext,
+  depuisForwarded: boolean
 ): string {
   const req = context.switchToHttp().getRequest<Request>()
-  return req.header('x-real-ip') ?? req.socket.remoteAddress ?? ''
+  const headers: Record<string, string | undefined> = {
+    forwarded: req.header('forwarded'),
+    'x-real-ip': req.header('x-real-ip')
+  }
+  return resoudreIpClient(depuisForwarded, headers, req.socket.remoteAddress)
 }
 
 export function cleDuThrottler(
@@ -63,8 +69,14 @@ export function nomDuThrottler(cle: string): string {
 
 export function creerThrottlers(
   config: RateLimitConfig,
-  clientsServeur: IdentifiantsClient[]
+  clientsServeur: IdentifiantsClient[],
+  ipClientDepuisForwarded: boolean
 ): ThrottlerOptions[] {
+  const getTrackerIp = (
+    _req: Record<string, unknown>,
+    context: ExecutionContext
+  ): string => ipDuClient(_req, context, ipClientDepuisForwarded)
+
   const throttlerIpToken: ThrottlerOptions[] =
     config.ip.limiteToken === undefined
       ? []
@@ -79,7 +91,7 @@ export function creerThrottlers(
                 context.switchToHttp().getRequest<Request>(),
                 clientsServeur
               ),
-            getTracker: ipDuClient,
+            getTracker: getTrackerIp,
             generateKey: cleDuThrottler,
             setHeaders: false
           }
@@ -94,7 +106,7 @@ export function creerThrottlers(
         estUneRequeteToken(context) ||
         estUneRequeteStatique(context) ||
         estUnLogout(context),
-      getTracker: ipDuClient,
+      getTracker: getTrackerIp,
       generateKey: cleDuThrottler,
       setHeaders: false
     },
@@ -104,7 +116,7 @@ export function creerThrottlers(
       ttl: config.creationInvite.fenetreMs,
       limit: config.creationInvite.limiteIp,
       skipIf: context => !estUneCreationInvite(context),
-      getTracker: ipDuClient,
+      getTracker: getTrackerIp,
       generateKey: cleDuThrottler,
       setHeaders: false
     },
