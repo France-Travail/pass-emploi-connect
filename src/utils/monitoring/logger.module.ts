@@ -66,31 +66,15 @@ export const pinoSerializers = {
 }
 
 export const pinoHttpSerializers = {
-  req: (
-    req: SerializedReq | IncomingMessage
-  ): SerializedReq & { client_ip: string } => {
-    if ('remoteAddress' in req && typeof req.remoteAddress === 'string') {
-      const headers: Record<string, string | undefined> = {
-        forwarded: req.headers?.forwarded as string | undefined,
-        'x-real-ip': req.headers?.['x-real-ip'] as string | undefined
-      }
-      return { ...req, client_ip: resoudreIpClient(headers, req.remoteAddress) }
-    }
+  req: (req: SerializedReq): SerializedReq & { client_ip: string } => {
     const headers: Record<string, string | undefined> = {
-      forwarded: (req as IncomingMessage).headers.forwarded as
-        | string
-        | undefined,
-      'x-real-ip': (req as IncomingMessage).headers['x-real-ip'] as
-        | string
-        | undefined
+      forwarded: req.headers?.forwarded as string | undefined,
+      'x-real-ip': req.headers?.['x-real-ip'] as string | undefined
     }
     return {
-      client_ip: resoudreIpClient(
-        headers,
-        ((req as IncomingMessage).socket as { remoteAddress?: string })
-          .remoteAddress
-      )
-    } as SerializedReq & { client_ip: string }
+      ...req,
+      client_ip: resoudreIpClient(headers, req.remoteAddress)
+    }
   }
 }
 
