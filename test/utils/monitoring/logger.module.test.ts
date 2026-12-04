@@ -5,7 +5,6 @@ import {
   customLogLevel,
   pinoHttpSerializers
 } from '../../../src/utils/monitoring/logger.module'
-} from '../../../src/utils/monitoring/logger.module'
 
 describe('logger.module helpers', () => {
   describe('isSensitiveKey', () => {
