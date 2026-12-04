@@ -463,6 +463,30 @@ describe('RateLimitGuard', () => {
         .expect(HttpStatus.TEMPORARY_REDIRECT)
     })
 
+    it('distingue deux IP lues dans Forwarded derrière le LB', async () => {
+      // Given
+      const ipDuLb = '95.111.137.7'
+      for (let i = 0; i < 2; i++) {
+        await request(app.getHttpServer())
+          .get(ROUTE_IDP)
+          .set('forwarded', 'for=10.7.0.1')
+          .set('x-real-ip', ipDuLb)
+          .expect(HttpStatus.TEMPORARY_REDIRECT)
+      }
+
+      // When - Then
+      await request(app.getHttpServer())
+        .get(ROUTE_IDP)
+        .set('forwarded', 'for=10.7.0.1')
+        .set('x-real-ip', ipDuLb)
+        .expect(HttpStatus.TOO_MANY_REQUESTS)
+      await request(app.getHttpServer())
+        .get(ROUTE_IDP)
+        .set('forwarded', 'for=10.7.0.2')
+        .set('x-real-ip', ipDuLb)
+        .expect(HttpStatus.TEMPORARY_REDIRECT)
+    })
+
     it("plafonne la création d'invités toutes IP confondues", async () => {
       // Given
       await request(app.getHttpServer())
