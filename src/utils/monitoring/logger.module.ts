@@ -45,23 +45,52 @@ const mixinMergeStrategy = (
   mixinObject: Record<string, unknown>
 ): Record<string, unknown> => deepMerge({ ...mixinObject }, mergeObject)
 
+interface SerializedReq {
+  id?: string
+  method?: string
+  url?: string
+  query?: unknown
+  params?: unknown
+  headers?: Record<string, unknown>
+  remoteAddress?: string
+  remotePort?: number
+}
+
 export const pinoSerializers = {
   err: (err: Error & { code?: string }): Record<string, unknown> => ({
     type: err.name,
     message: err.message,
     stack_trace: err.stack,
     ...(err.code && { code: err.code })
-  }),
-  req: (req: IncomingMessage): Record<string, unknown> => {
-    const headers: Record<string, string | undefined> = {
-      forwarded: req.headers.forwarded as string | undefined,
-      'x-real-ip': req.headers['x-real-ip'] as string | undefined
+  })
+}
+
+export const pinoHttpSerializers = {
+  req: (
+    req: SerializedReq | IncomingMessage
+  ): SerializedReq & { client_ip: string } => {
+    if ('remoteAddress' in req && typeof req.remoteAddress === 'string') {
+      const headers: Record<string, string | undefined> = {
+        forwarded: req.headers?.forwarded as string | undefined,
+        'x-real-ip': req.headers?.['x-real-ip'] as string | undefined
+      }
+      return { ...req, client_ip: resoudreIpClient(headers, req.remoteAddress) }
     }
-    const clientIp = resoudreIpClient(
-      headers,
-      (req.socket as { remoteAddress?: string }).remoteAddress
-    )
-    return { client_ip: clientIp }
+    const headers: Record<string, string | undefined> = {
+      forwarded: (req as IncomingMessage).headers.forwarded as
+        | string
+        | undefined,
+      'x-real-ip': (req as IncomingMessage).headers['x-real-ip'] as
+        | string
+        | undefined
+    }
+    return {
+      client_ip: resoudreIpClient(
+        headers,
+        ((req as IncomingMessage).socket as { remoteAddress?: string })
+          .remoteAddress
+      )
+    } as SerializedReq & { client_ip: string }
   }
 }
 
@@ -242,7 +271,7 @@ export function customLogLevel(
 const pinoHttpOptions = {
   logger: rootLogger,
   serializers: {
-    req: pinoSerializers.req
+    req: pinoHttpSerializers.req
   },
   autoLogging: {
     ignore: (req: IncomingMessage): boolean =>
