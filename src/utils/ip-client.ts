@@ -1,50 +1,44 @@
 import { isIP } from 'node:net'
 
-export function resoudreIpClient(
-  headers: Record<string, string | undefined>,
-  remoteAddress?: string
-): string {
-  const forwarded = headers.forwarded
-  if (forwarded) {
-    const ip = extraireIpDeForwarded(forwarded)
-    if (ip && isIP(ip)) {
-      return ip
-    }
-  }
+type ValeurEnTete = string | string[] | undefined
 
-  return headers['x-real-ip'] ?? remoteAddress ?? ''
+export function resoudreIpClient(
+  enTetes: Record<string, ValeurEnTete>,
+  adresseSocket?: string
+): string | undefined {
+  return (
+    ipDepuisForwarded(premiereValeur(enTetes['forwarded'])) ||
+    premiereValeur(enTetes['x-real-ip']) ||
+    adresseSocket ||
+    undefined
+  )
 }
 
-function extraireIpDeForwarded(forwarded: string): string | undefined {
-  const premiereEntree = forwarded.split(',')[0].trim()
-  const forMatch = premiereEntree.match(/for=([^;]+)/i)
-  if (!forMatch) {
-    return undefined
+function ipDepuisForwarded(forwarded?: string): string | undefined {
+  const premiereEntree = forwarded?.split(',')[0] ?? ''
+  for (const parametre of premiereEntree.split(';')) {
+    const [nom, ...valeur] = parametre.split('=')
+    if (nom.trim().toLowerCase() !== 'for') continue
+
+    const ip = sansPort(
+      valeur
+        .join('=')
+        .trim()
+        .replace(/^"(.*)"$/, '$1')
+    )
+    return isIP(ip) ? ip : undefined
   }
+  return undefined
+}
 
-  let valeur = forMatch[1].trim()
+function sansPort(valeur: string): string {
+  const ipv6EntreCrochets = /^\[([^\]]+)\](?::\d+)?$/.exec(valeur)
+  if (ipv6EntreCrochets) return ipv6EntreCrochets[1]
 
-  if (valeur.startsWith('"') && valeur.endsWith('"')) {
-    valeur = valeur.slice(1, -1)
-  }
+  const ipv4AvecPort = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/.exec(valeur)
+  return ipv4AvecPort ? ipv4AvecPort[1] : valeur
+}
 
-  if (valeur === 'unknown' || valeur.startsWith('_') || valeur === '') {
-    return undefined
-  }
-
-  if (valeur.startsWith('[') && valeur.includes(']')) {
-    const fermeture = valeur.indexOf(']')
-    return valeur.slice(1, fermeture)
-  }
-
-  if (valeur.includes(':')) {
-    const colonIndex = valeur.lastIndexOf(':')
-    const avantColon = valeur.slice(0, colonIndex)
-    if (avantColon.includes(':')) {
-      return valeur
-    }
-    return avantColon
-  }
-
-  return valeur
+function premiereValeur(valeur: ValeurEnTete): string | undefined {
+  return Array.isArray(valeur) ? valeur[0] : valeur
 }

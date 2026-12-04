@@ -1,83 +1,78 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { resoudreIpClient } from '../../src/utils/ip-client'
 
+const IP_DU_LB = '95.111.137.7'
+const ADRESSE_SOCKET = '10.0.0.1'
+
 describe('resoudreIpClient', () => {
-  const remoteAddress = '10.0.0.1'
+  it.each([
+    ['for=86.195.150.131', '86.195.150.131'],
+    ['For=86.195.150.131', '86.195.150.131'],
+    ['proto=https; for=86.195.150.131', '86.195.150.131'],
+    ['for=1.1.1.1, for=2.2.2.2', '1.1.1.1'],
+    ['for="1.2.3.4:80"', '1.2.3.4'],
+    ['for="[2001:db8::1]"', '2001:db8::1'],
+    ['for="[2001:db8::1]:4711"', '2001:db8::1'],
+    ['for=2a01:e0a::1f2:7', '2a01:e0a::1f2:7'],
+    ['for=::ffff:1.2.3.4', '::ffff:1.2.3.4'],
+    ['for=unknown', IP_DU_LB],
+    ['for=_cache', IP_DU_LB],
+    ['for=', IP_DU_LB],
+    ['for=pas-une-ip', IP_DU_LB],
+    ['xfor=1.2.3.4', IP_DU_LB],
+    ['proto=https, for=1.2.3.4', IP_DU_LB],
+    ['', IP_DU_LB]
+  ])('renvoie pour Forwarded « %s » l’IP %s', (forwarded, ipAttendue) => {
+    // When
+    const ip = resoudreIpClient(
+      { forwarded, 'x-real-ip': IP_DU_LB },
+      ADRESSE_SOCKET
+    )
 
-  it('renvoie la 1ʳᵉ entrée for= de Forwarded', () => {
-    const headers = {
-      forwarded: 'for=86.195.150.131',
-      'x-real-ip': '95.111.137.7'
-    }
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('86.195.150.131')
+    // Then
+    expect(ip).toBe(ipAttendue)
   })
 
-  it('ignore les paramètres supplémentaires après le for=', () => {
-    const headers = { forwarded: 'For=86.195.150.131;proto=https' }
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('86.195.150.131')
+  it('renvoie x-real-ip sans Forwarded, comme en prod sans le LB', () => {
+    // When
+    const ip = resoudreIpClient(
+      { 'x-real-ip': '86.195.150.131' },
+      ADRESSE_SOCKET
+    )
+
+    // Then
+    expect(ip).toBe('86.195.150.131')
   })
 
-  it('renvoie la 1ʳᵉ entrée quand plusieurs for= sont présents', () => {
-    const headers = { forwarded: 'for=1.1.1.1, for=2.2.2.2' }
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('1.1.1.1')
+  it('fait confiance à un Forwarded forgé : risque assumé tant que l’app est joignable sans le LB', () => {
+    // When
+    const ip = resoudreIpClient(
+      { forwarded: 'for=6.6.6.6', 'x-real-ip': '86.195.150.131' },
+      ADRESSE_SOCKET
+    )
+
+    // Then
+    expect(ip).toBe('6.6.6.6')
   })
 
-  it('extrait IPv6 entre crochets sans port', () => {
-    const headers = { forwarded: 'for="[2001:db8::1]"' }
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('2001:db8::1')
+  it('renvoie l’adresse de la socket sans Forwarded ni x-real-ip, ou avec un x-real-ip vide', () => {
+    // When
+    const sansEnTete = resoudreIpClient({}, ADRESSE_SOCKET)
+    const avecXRealIpVide = resoudreIpClient(
+      { 'x-real-ip': '' },
+      ADRESSE_SOCKET
+    )
+
+    // Then
+    expect(sansEnTete).toBe(ADRESSE_SOCKET)
+    expect(avecXRealIpVide).toBe(ADRESSE_SOCKET)
   })
 
-  it('extrait IPv6 entre crochets avec port', () => {
-    const headers = { forwarded: 'for="[2001:db8::1]:4711"' }
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('2001:db8::1')
-  })
+  it('ne renvoie rien sans aucune source d’IP', () => {
+    // When
+    const ip = resoudreIpClient({})
 
-  it('extrait IPv4 avec port', () => {
-    const headers = { forwarded: 'for="1.2.3.4:80"' }
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('1.2.3.4')
-  })
-
-  it('replie sur x-real-ip quand Forwarded est absent', () => {
-    const headers = { 'x-real-ip': '86.195.150.131' }
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('86.195.150.131')
-  })
-
-  it('replie sur x-real-ip quand for=unknown', () => {
-    const headers = {
-      forwarded: 'for=unknown',
-      'x-real-ip': '86.195.150.131'
-    }
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('86.195.150.131')
-  })
-
-  it('replie sur x-real-ip quand for= contient un identifiant obfusqué', () => {
-    const headers = { forwarded: 'for=_cache', 'x-real-ip': '86.195.150.131' }
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('86.195.150.131')
-  })
-
-  it('replie sur x-real-ip quand la valeur for= est vide', () => {
-    const headers = { forwarded: 'for=', 'x-real-ip': '86.195.150.131' }
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('86.195.150.131')
-  })
-
-  it("replie sur x-real-ip quand la valeur for= n'est pas une IP valide", () => {
-    const headers = {
-      forwarded: 'for=not-an-ip',
-      'x-real-ip': '86.195.150.131'
-    }
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('86.195.150.131')
-  })
-
-  it('replie sur remoteAddress quand Forwarded et x-real-ip sont absents', () => {
-    const headers = {}
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('10.0.0.1')
-  })
-
-  it('renvoie x-real-ip si Forwarded est forgé, avant le LB', () => {
-    const headers = {
-      forwarded: 'for=6.6.6.6',
-      'x-real-ip': '86.195.150.131'
-    }
-    expect(resoudreIpClient(headers, remoteAddress)).toBe('6.6.6.6')
+    // Then
+    expect(ip).toBeUndefined()
   })
 })
