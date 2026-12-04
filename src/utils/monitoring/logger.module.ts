@@ -51,7 +51,7 @@ interface SerializedReq {
   url?: string
   query?: unknown
   params?: unknown
-  headers?: Record<string, unknown>
+  headers?: Record<string, string | string[] | undefined>
   remoteAddress?: string
   remotePort?: number
 }
@@ -66,16 +66,10 @@ export const pinoSerializers = {
 }
 
 export const pinoHttpSerializers = {
-  req: (req: SerializedReq): SerializedReq & { client_ip: string } => {
-    const headers: Record<string, string | undefined> = {
-      forwarded: req.headers?.forwarded as string | undefined,
-      'x-real-ip': req.headers?.['x-real-ip'] as string | undefined
-    }
-    return {
-      ...req,
-      client_ip: resoudreIpClient(headers, req.remoteAddress)
-    }
-  }
+  req: (req: SerializedReq): SerializedReq & { client_ip?: string } => ({
+    ...req,
+    client_ip: resoudreIpClient(req.headers ?? {}, req.remoteAddress)
+  })
 }
 
 // Mixin : injecté sur chaque log. trace.id APM, user.* et interaction_id depuis

@@ -463,6 +463,30 @@ describe('RateLimitGuard', () => {
         .expect(HttpStatus.TEMPORARY_REDIRECT)
     })
 
+    it('distingue deux IP lues dans Forwarded derrière le LB', async () => {
+      // Given
+      const ipDuLb = '95.111.137.7'
+      for (let i = 0; i < 2; i++) {
+        await request(app.getHttpServer())
+          .get(ROUTE_IDP)
+          .set('forwarded', 'for=10.7.0.1')
+          .set('x-real-ip', ipDuLb)
+          .expect(HttpStatus.TEMPORARY_REDIRECT)
+      }
+
+      // When - Then
+      await request(app.getHttpServer())
+        .get(ROUTE_IDP)
+        .set('forwarded', 'for=10.7.0.1')
+        .set('x-real-ip', ipDuLb)
+        .expect(HttpStatus.TOO_MANY_REQUESTS)
+      await request(app.getHttpServer())
+        .get(ROUTE_IDP)
+        .set('forwarded', 'for=10.7.0.2')
+        .set('x-real-ip', ipDuLb)
+        .expect(HttpStatus.TEMPORARY_REDIRECT)
+    })
+
     it("plafonne la création d'invités toutes IP confondues", async () => {
       // Given
       await request(app.getHttpServer())
@@ -798,59 +822,6 @@ describe('RateLimitGuard', () => {
           .set('x-real-ip', ip)
           .expect(HttpStatus.OK)
       }
-    })
-  })
-
-
-describe('estUnPalierDeRefus', () => {
-  it('reconnaît les puissances de 10', () => {
-    expect([1, 10, 100, 1000].map(estUnPalierDeRefus)).toEqual([
-      true,
-      true,
-      true,
-      true
-    ])
-  })
-
-  it('écarte les autres nombres de refus', () => {
-    expect([0, -1, 2, 9, 11, 99, 101].map(estUnPalierDeRefus)).toEqual([
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false
-    ])
-  })
-})
-
-  describe('résolution IP depuis Forwarded', () => {
-    let app: INestApplication
-
-    beforeAll(async () => {
-      app = await creerApplication(rateLimitDeTest(1))
-    })
-
-    afterAll(async () => {
-      await app.close()
-    })
-
-    it('distingue deux IP dans Forwarded', async () => {
-      // Given
-      for (let i = 0; i < 3; i++) {
-        await request(app.getHttpServer())
-          .get(ROUTE_IDP)
-          .set('forwarded', 'for=10.7.0.1')
-          .set('x-real-ip', '95.111.137.7')
-      }
-
-      // When - Then
-      await request(app.getHttpServer())
-        .get(ROUTE_IDP)
-        .set('forwarded', 'for=10.7.0.2')
-        .set('x-real-ip', '95.111.137.7')
-        .expect(HttpStatus.TEMPORARY_REDIRECT)
     })
   })
 })

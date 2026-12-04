@@ -47,11 +47,12 @@ function ipDuClient(
   context: ExecutionContext
 ): string {
   const req = context.switchToHttp().getRequest<Request>()
-  const headers: Record<string, string | undefined> = {
-    forwarded: req.header('forwarded'),
-    'x-real-ip': req.header('x-real-ip')
-  }
-  return resoudreIpClient(headers, req.socket.remoteAddress)
+  return (
+    resoudreIpClient(
+      { forwarded: req.header('forwarded'), 'x-real-ip': req.header('x-real-ip') },
+      req.socket.remoteAddress
+    ) ?? ''
+  )
 }
 
 export function cleDuThrottler(
@@ -68,14 +69,8 @@ export function nomDuThrottler(cle: string): string {
 
 export function creerThrottlers(
   config: RateLimitConfig,
-  clientsServeur: IdentifiantsClient[],
-  ipClientDepuisForwarded: boolean
+  clientsServeur: IdentifiantsClient[]
 ): ThrottlerOptions[] {
-  const getTrackerIp = (
-    _req: Record<string, unknown>,
-    context: ExecutionContext
-  ): string => ipDuClient
-
   const throttlerIpToken: ThrottlerOptions[] =
     config.ip.limiteToken === undefined
       ? []
@@ -90,7 +85,7 @@ export function creerThrottlers(
                 context.switchToHttp().getRequest<Request>(),
                 clientsServeur
               ),
-            getTracker: getTrackerIp,
+            getTracker: ipDuClient,
             generateKey: cleDuThrottler,
             setHeaders: false
           }
@@ -105,7 +100,7 @@ export function creerThrottlers(
         estUneRequeteToken(context) ||
         estUneRequeteStatique(context) ||
         estUnLogout(context),
-      getTracker: getTrackerIp,
+      getTracker: ipDuClient,
       generateKey: cleDuThrottler,
       setHeaders: false
     },
@@ -115,7 +110,7 @@ export function creerThrottlers(
       ttl: config.creationInvite.fenetreMs,
       limit: config.creationInvite.limiteIp,
       skipIf: context => !estUneCreationInvite(context),
-      getTracker: getTrackerIp,
+      getTracker: ipDuClient,
       generateKey: cleDuThrottler,
       setHeaders: false
     },
