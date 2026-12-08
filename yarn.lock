@@ -5178,15 +5178,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nestjs-pino@npm:^4.0.0":
-  version: 4.6.1
-  resolution: "nestjs-pino@npm:4.6.1"
+"nestjs-pino@npm:^5.3.2":
+  version: 5.3.2
+  resolution: "nestjs-pino@npm:5.3.2"
   peerDependencies:
-    "@nestjs/common": ^8.0.0 || ^9.0.0 || ^10.0.0 || ^11.0.0
-    pino: ^7.5.0 || ^8.0.0 || ^9.0.0 || ^10.0.0
-    pino-http: ^6.4.0 || ^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0 || ^11.0.0
+    "@nestjs/common": ^11.0.8 || ^12.0.2
+    "@nestjs/core": ^11.0.8 || ^12.0.2
+    pino: ^10.0.0
+    pino-http: ^11.0.0
     rxjs: ^7.1.0
-  checksum: 10/866ba826056798c583c613ba720e3930d6102f03ebde37a94f8b714703bc7789540d147e317aa776f2629a734c2394a7b06aa31851b04600b43d1cb235b1469b
+  checksum: 10/be41566e611ea8c43adb2b3f51dd3754aa48ba90b8e01516ed19ab4a62384277a361001a5bcbb04e699cdd2f392be3de1898e7059c082d235cf5bd78cc520051
   languageName: node
   linkType: hard
 
@@ -5550,7 +5551,7 @@ __metadata:
     jose: "npm:^5.2.4"
     lint-staged: "npm:^16.0.0"
     luxon: "npm:^3.4.4"
-    nestjs-pino: "npm:^4.0.0"
+    nestjs-pino: "npm:^5.3.2"
     nock: "npm:^14.0.0"
     npm-check-updates: "npm:^19.2.0"
     oidc-provider: "npm:~9.11.5"
