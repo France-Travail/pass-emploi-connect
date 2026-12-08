@@ -291,7 +291,7 @@ export class OidcService {
             this.apmService.captureError(error)
             throw error
           }
-          user = apiUser.data
+          user = apiUser.data.user
         }
         return {
           ...user,

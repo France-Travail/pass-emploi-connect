@@ -25,6 +25,19 @@ export interface PassEmploiUser {
   application?: string
 }
 
+export interface UtilisateurAuRefresh {
+  user: User
+  doitVerifierStatutFT: boolean
+}
+
+export type CorpsVerificationStatutFT =
+  | {
+      dispositif:
+        | Profil.Dispositif.DEMANDEUR_D_EMPLOI
+        | Profil.Dispositif.ESPACE_CANDIDAT
+    }
+  | { echec: true }
+
 @Injectable()
 export class PassEmploiAPIClient extends ExternalApiClient {
   private readonly apiUrl: string
@@ -133,7 +146,7 @@ export class PassEmploiAPIClient extends ExternalApiClient {
     }
   }
 
-  async getUser(account: Account): Promise<Result<User>> {
+  async getUser(account: Account): Promise<Result<UtilisateurAuRefresh>> {
     const profil = profilDeStructure(account.structure)
     try {
       const apiUser = await this.axios.get(
@@ -161,7 +174,10 @@ export class PassEmploiAPIClient extends ExternalApiClient {
         email: apiUser.data.email,
         preferred_username: apiUser.data.username
       }
-      return success(user)
+
+      const doitVerifierStatutFT = apiUser.data.doitVerifierStatutFT === true
+
+      return success({ user, doitVerifierStatutFT })
     } catch (e) {
       this.apmService.captureError(
         e instanceof Error ? e : new Error(String(e))
@@ -173,6 +189,42 @@ export class PassEmploiAPIClient extends ExternalApiClient {
       return failure(
         new ErreurReseauIDP(
           'Erreur réseau lors de la récupération des données du compte'
+        )
+      )
+    }
+  }
+
+  async putDispositif(
+    sub: string,
+    corps: CorpsVerificationStatutFT
+  ): Promise<Result<Profil>> {
+    try {
+      const apiResponse = await this.axios.put(
+        `${this.apiUrl}/auth/users/${sub}/dispositif`,
+        corps,
+        {
+          headers: {
+            'X-API-KEY': this.apiKey
+          }
+        }
+      )
+
+      if (!apiResponse.data.profil) {
+        return failure(
+          new ErreurReseauIDP(
+            'Réponse API invalide : profil manquant dans la réponse'
+          )
+        )
+      }
+
+      return success(apiResponse.data.profil)
+    } catch (e) {
+      this.apmService.captureError(
+        e instanceof Error ? e : new Error(String(e))
+      )
+      return failure(
+        new ErreurReseauIDP(
+          'Erreur réseau lors de la mise à jour du dispositif'
         )
       )
     }
