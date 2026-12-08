@@ -13,7 +13,10 @@ import {
 } from 'oidc-provider'
 import { Account } from '../domain/account'
 import { Profil, User } from '../domain/user'
-import { PassEmploiAPIClient } from '../api/pass-emploi-api.client'
+import {
+  PassEmploiAPIClient,
+  UtilisateurAuRefresh
+} from '../api/pass-emploi-api.client'
 import { RedisAdapter } from '../redis/redis.adapter'
 import { RedisInjectionToken } from '../redis/redis.provider'
 import {
@@ -34,6 +37,7 @@ import { getAPMInstance } from '../utils/monitoring/apm.init'
 import { rootLogger, toEcsError } from '../utils/monitoring/logger.module'
 import { ContextKey, RequestContext } from '../utils/monitoring/request-context'
 import { NonTrouveError } from '../utils/result/error'
+import { VerifierStatutFTUsecase } from '../statut-ft/verifier-statut-ft.usecase'
 
 // Noms par défaut des cookies d'interaction oidc-provider (cookies.names non surchargé).
 // cookieName() n'étant pas typé publiquement, on les fige ici.
@@ -93,7 +97,8 @@ export class OidcService {
     @Inject(OIDC_PROVIDER_MODULE) private readonly opm: OidcProviderModule,
     @Inject(RedisInjectionToken) private readonly redisClient: Redis,
     private readonly tokenExchangeGrant: TokenExchangeGrant,
-    private readonly passemploiapiService: PassEmploiAPIClient
+    private readonly passemploiapiService: PassEmploiAPIClient,
+    private readonly verifierStatutFTUsecase: VerifierStatutFTUsecase
   ) {
     const conseillerTestDisponible = estConseillerTestDisponible(
       this.configService
@@ -291,7 +296,7 @@ export class OidcService {
             this.apmService.captureError(error)
             throw error
           }
-          user = apiUser.data.user
+          user = await this.avecStatutFTVerifie(account, apiUser.data)
         }
         return {
           ...user,
@@ -647,6 +652,25 @@ export class OidcService {
 
   findGrant(grantId: string) {
     return this.oidc.Grant.find(grantId)
+  }
+
+  async avecStatutFTVerifie(
+    account: Account,
+    utilisateur: UtilisateurAuRefresh
+  ): Promise<User> {
+    if (!utilisateur.doitVerifierStatutFT) {
+      return utilisateur.user
+    }
+
+    const profilVerifie = await this.verifierStatutFTUsecase.execute({
+      account,
+      profilActuel: utilisateur.user.userProfile
+    })
+
+    return {
+      ...utilisateur.user,
+      userProfile: profilVerifie
+    }
   }
 
   async indexerGrantInvite(accountId: string, grantId: string): Promise<void> {
