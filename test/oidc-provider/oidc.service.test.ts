@@ -1,7 +1,7 @@
 import { StubbedType, stubInterface } from '@salesforce/ts-sinon'
 import { Request, Response } from 'express'
-import { InteractionResults } from 'oidc-provider'
-import { OidcService } from '../../src/oidc-provider/oidc.service'
+import { InteractionResults, KoaContextWithOIDC } from 'oidc-provider'
+import { estUnRefresh, OidcService } from '../../src/oidc-provider/oidc.service'
 import { VerifierStatutFTUsecase } from '../../src/statut-ft/verifier-statut-ft.usecase'
 import { createSandbox, sinon } from '../test-utils'
 import { unAccount, unUser } from '../test-utils/fixtures'
@@ -349,6 +349,27 @@ describe('OidcService', () => {
       })
       expect(result.userStructure).toBe(User.Structure.FT_ESPACE_CANDIDAT)
       expect(result).not.toHaveProperty('doitVerifierStatutFT')
+    })
+  })
+
+  describe('estUnRefresh', () => {
+    const contexteAvecGrant = (grantType?: string): KoaContextWithOIDC =>
+      ({
+        oidc: { params: { grant_type: grantType } }
+      } as unknown as KoaContextWithOIDC)
+
+    it('vrai pour le grant refresh_token', () => {
+      expect(estUnRefresh(contexteAvecGrant('refresh_token'))).toBe(true)
+    })
+
+    it("faux pour l'échange du code au login, l'échange de jeton et userinfo", () => {
+      expect(estUnRefresh(contexteAvecGrant('authorization_code'))).toBe(false)
+      expect(
+        estUnRefresh(
+          contexteAvecGrant('urn:ietf:params:oauth:grant-type:token-exchange')
+        )
+      ).toBe(false)
+      expect(estUnRefresh(contexteAvecGrant(undefined))).toBe(false)
     })
   })
 })
