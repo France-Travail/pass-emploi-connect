@@ -9,7 +9,8 @@ import { ExternalApiLoggerService } from '../utils/monitoring/external-api-logge
 import {
   ErreurReseauIDP,
   NonTrouveError,
-  UtilisateurNonTraitable
+  UtilisateurNonTraitable,
+  UtilisateurRattacheMiloError
 } from '../utils/result/error'
 import { Result, failure, success } from '../utils/result/result'
 import { ExternalApiClient } from './external-api-client'
@@ -163,10 +164,16 @@ export class PassEmploiAPIClient extends ExternalApiClient {
       }
       return success(user)
     } catch (e) {
+      const axiosError = e as AxiosError<{ reason?: string }>
+      if (
+        axiosError.response?.status === 422 &&
+        axiosError.response.data?.reason === UtilisateurRattacheMiloError.CODE
+      ) {
+        return failure(new UtilisateurRattacheMiloError(account.sub))
+      }
       this.apmService.captureError(
         e instanceof Error ? e : new Error(String(e))
       )
-      const axiosError = e as AxiosError
       if (axiosError.response?.status === 404) {
         return failure(new NonTrouveError('Utilisateur', account.sub))
       }

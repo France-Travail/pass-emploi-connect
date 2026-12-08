@@ -29,7 +29,10 @@ import * as APM from 'elastic-apm-node'
 import { getAPMInstance } from '../utils/monitoring/apm.init'
 import { rootLogger, toEcsError } from '../utils/monitoring/logger.module'
 import { ContextKey, RequestContext } from '../utils/monitoring/request-context'
-import { NonTrouveError } from '../utils/result/error'
+import {
+  NonTrouveError,
+  UtilisateurRattacheMiloError
+} from '../utils/result/error'
 
 // Noms par défaut des cookies d'interaction oidc-provider (cookies.names non surchargé).
 // cookieName() n'étant pas typé publiquement, on les fige ici.
@@ -262,6 +265,12 @@ export class OidcService {
           const account = Account.fromAccountIdToAccount(accountId)
           const apiUser = await this.passemploiapiService.getUser(account)
           if (isFailure(apiUser)) {
+            if (apiUser.error.code === UtilisateurRattacheMiloError.CODE) {
+              return this.refuserLeJeuneRattacheMilo(
+                accountId,
+                context.oidc.route
+              )
+            }
             if (apiUser.error.code === NonTrouveError.CODE) {
               rootLogger.warn(
                 {
@@ -621,6 +630,32 @@ export class OidcService {
 
   interactionResult: Provider['interactionResult'] = (req, res, result) => {
     return this.oidc.interactionResult(req, res, result)
+  }
+
+  private refuserLeJeuneRattacheMilo(
+    accountId: string,
+    route: string | undefined
+  ): undefined {
+    rootLogger.info(
+      {
+        context: 'OidcService',
+        event: { action: 'find_account_refused', outcome: 'failure' },
+        labels: {
+          account_id: accountId,
+          reason: UtilisateurRattacheMiloError.CODE,
+          route: route ?? 'n/a'
+        }
+      },
+      'find_account_refused'
+    )
+    if (route === 'token') {
+      throw new this.opm.errors.CustomOIDCProviderError(
+        'invalid_grant',
+        UtilisateurRattacheMiloError.CODE,
+        { detail: UtilisateurRattacheMiloError.CODE }
+      )
+    }
+    return undefined
   }
 
   getProvider(): Provider {

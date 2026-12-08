@@ -1,6 +1,6 @@
 import { StubbedType, stubInterface } from '@salesforce/ts-sinon'
 import { Request, Response } from 'express'
-import { InteractionResults } from 'oidc-provider'
+import { errors, InteractionResults } from 'oidc-provider'
 import { OidcService } from '../../src/oidc-provider/oidc.service'
 import { createSandbox, sinon } from '../test-utils'
 
@@ -174,6 +174,38 @@ describe('OidcService', () => {
         login: { accountId: 'nouveau' },
         foo: 'bar'
       })
+    })
+  })
+
+  describe('refuserLeJeuneRattacheMilo', () => {
+    const refuser = (route: string | undefined): undefined => {
+      const service = Object.create(OidcService.prototype) as OidcService
+      ;(service as unknown as { opm: object }).opm = { errors }
+      return (
+        service as unknown as {
+          refuserLeJeuneRattacheMilo: (
+            accountId: string,
+            route: string | undefined
+          ) => undefined
+        }
+      ).refuserLeJeuneRattacheMilo('JEUNE|FRANCE_TRAVAIL|un-sub', route)
+    }
+
+    it('lève un invalid_grant avec le motif sur la route token', () => {
+      // When - Then
+      expect(() => refuser('token')).toThrow(
+        expect.objectContaining({
+          error: 'invalid_grant',
+          error_description: 'UTILISATEUR_RATTACHE_MILO',
+          error_detail: 'UTILISATEUR_RATTACHE_MILO'
+        })
+      )
+    })
+
+    it('renvoie undefined hors de la route token pour forcer un nouveau login', () => {
+      // When - Then
+      expect(refuser('userinfo')).toBeUndefined()
+      expect(refuser('authorization')).toBeUndefined()
     })
   })
 
