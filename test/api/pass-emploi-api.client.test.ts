@@ -1,5 +1,6 @@
 import nock from 'nock'
 import { PassEmploiAPIClient } from '../../src/api/pass-emploi-api.client'
+import { Profil } from '../../src/domain/user'
 import { ExternalApiLoggerService } from '../../src/utils/monitoring/external-api-logger.service'
 import { ErreurReseauIDP, NonTrouveError } from '../../src/utils/result/error'
 import {
@@ -292,7 +293,44 @@ describe('PassEmploiAPIClient', () => {
       const response = await passEmploiAPIClient.getUser(account)
 
       // Then
-      expect(response).toEqual(success(unUser()))
+      expect(response).toEqual(
+        success({ user: unUser(), doitVerifierStatutFT: false })
+      )
+    })
+
+    it("renvoie doitVerifierStatutFT à true quand l'API le demande", async () => {
+      // Given
+      const account = unAccount()
+      const apiUser = {
+        id: 'un-id',
+        type: 'CONSEILLER',
+        structure: 'MILO',
+        profil: { structure: 'MILO', dispositif: null },
+        prenom: 'Bruno',
+        roles: [],
+        nom: 'Dumont',
+        email: 'zema@octo.com',
+        username: 'b.dumont',
+        doitVerifierStatutFT: true
+      }
+      nock('https://api.pass-emploi.fr')
+        .get('/auth/users/un-sub')
+        .query({
+          typeUtilisateur: account.type,
+          structure: 'MILO'
+        })
+        .reply(200, apiUser)
+        .isDone()
+
+      // When
+      const response = await passEmploiAPIClient.getUser(account)
+
+      // Then
+      expect(isSuccess(response)).toBe(true)
+      if (isSuccess(response)) {
+        expect(response.data.doitVerifierStatutFT).toBe(true)
+        expect(response.data.user).not.toHaveProperty('doitVerifierStatutFT')
+      }
     })
     it('retourne une NonTrouveError quand le compte est introuvable (404)', async () => {
       // Given
@@ -334,6 +372,122 @@ describe('PassEmploiAPIClient', () => {
       if (isFailure(response)) {
         expect(response.error.code).toBe(ErreurReseauIDP.CODE)
       }
+    })
+  })
+
+  describe('putDispositif', () => {
+    it('envoie le dispositif et renvoie le profil à jour', async () => {
+      // Given
+      const apiResponse = {
+        id: 'un-id',
+        type: 'JEUNE',
+        structure: 'FRANCE_TRAVAIL',
+        profil: {
+          structure: 'FRANCE_TRAVAIL',
+          dispositif: 'DEMANDEUR_D_EMPLOI'
+        },
+        prenom: 'Bruno',
+        roles: [],
+        nom: 'Dumont',
+        email: 'bruno@example.com',
+        username: 'b.dumont'
+      }
+      nock('https://api.pass-emploi.fr')
+        .put('/auth/users/un-sub/dispositif', {
+          dispositif: 'DEMANDEUR_D_EMPLOI'
+        })
+        .matchHeader('X-API-KEY', 'pass-emploi-api-key')
+        .reply(200, apiResponse)
+        .isDone()
+
+      // When
+      const response = await passEmploiAPIClient.putDispositif('un-sub', {
+        dispositif: Profil.Dispositif.DEMANDEUR_D_EMPLOI
+      })
+
+      // Then
+      expect(response).toEqual(
+        success({
+          structure: 'FRANCE_TRAVAIL',
+          dispositif: 'DEMANDEUR_D_EMPLOI'
+        })
+      )
+    })
+
+    it("envoie l'échec", async () => {
+      // Given
+      const apiResponse = {
+        id: 'un-id',
+        type: 'JEUNE',
+        structure: 'FRANCE_TRAVAIL',
+        profil: {
+          structure: 'FRANCE_TRAVAIL',
+          dispositif: 'ESPACE_CANDIDAT'
+        },
+        prenom: 'Bruno',
+        roles: [],
+        nom: 'Dumont',
+        email: 'bruno@example.com',
+        username: 'b.dumont'
+      }
+      nock('https://api.pass-emploi.fr')
+        .put('/auth/users/un-sub/dispositif', { echec: true })
+        .matchHeader('X-API-KEY', 'pass-emploi-api-key')
+        .reply(200, apiResponse)
+        .isDone()
+
+      // When
+      const response = await passEmploiAPIClient.putDispositif('un-sub', {
+        echec: true
+      })
+
+      // Then
+      expect(isSuccess(response)).toBe(true)
+      if (isSuccess(response)) {
+        expect(response.data).toEqual({
+          structure: 'FRANCE_TRAVAIL',
+          dispositif: 'ESPACE_CANDIDAT'
+        })
+      }
+    })
+
+    it("renvoie un échec si l'API répond 500", async () => {
+      // Given
+      nock('https://api.pass-emploi.fr')
+        .put('/auth/users/un-sub/dispositif', {
+          dispositif: 'DEMANDEUR_D_EMPLOI'
+        })
+        .reply(500)
+        .isDone()
+
+      // When
+      const response = await passEmploiAPIClient.putDispositif('un-sub', {
+        dispositif: Profil.Dispositif.DEMANDEUR_D_EMPLOI
+      })
+
+      // Then
+      expect(isFailure(response)).toBe(true)
+    })
+
+    it("renvoie un échec si la réponse n'a pas de profil", async () => {
+      // Given
+      nock('https://api.pass-emploi.fr')
+        .put('/auth/users/un-sub/dispositif', {
+          dispositif: 'DEMANDEUR_D_EMPLOI'
+        })
+        .reply(200, {
+          id: 'un-id',
+          type: 'JEUNE'
+        })
+        .isDone()
+
+      // When
+      const response = await passEmploiAPIClient.putDispositif('un-sub', {
+        dispositif: Profil.Dispositif.DEMANDEUR_D_EMPLOI
+      })
+
+      // Then
+      expect(isFailure(response)).toBe(true)
     })
   })
 })
