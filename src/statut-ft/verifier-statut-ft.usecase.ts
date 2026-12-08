@@ -44,8 +44,7 @@ export class VerifierStatutFTUsecase {
         }, DELAI_VERIFICATION_STATUT_FT_MS)
       })
 
-      const result = await Promise.race([verificationPromise, timeoutPromise])
-      return result
+      return await Promise.race([verificationPromise, timeoutPromise])
     } finally {
       if (timeoutId !== undefined) {
         clearTimeout(timeoutId)
@@ -69,8 +68,7 @@ export class VerifierStatutFTUsecase {
         return user
       }
 
-      const tokenResult = await this.getAccessTokenUsecase.execute({ account })
-      const corps = await this.decideDuCorps(tokenResult)
+      const corps = await this.decideDuCorps(account)
 
       const putResult = await this.passEmploiAPIClient.putDispositif(
         account.sub,
@@ -98,24 +96,24 @@ export class VerifierStatutFTUsecase {
   }
 
   private async decideDuCorps(
-    tokenResult: Awaited<ReturnType<typeof this.getAccessTokenUsecase.execute>>
+    account: Account
   ): Promise<CorpsVerificationStatutFT> {
-    if (isFailure(tokenResult)) {
+    const jetonFT = await this.getAccessTokenUsecase.execute({ account })
+    if (isFailure(jetonFT)) {
       return { echec: true }
     }
 
-    const statutResult = await this.francetravailAPIClient.getStatut(
-      tokenResult.data.token
+    const statutFT = await this.francetravailAPIClient.getStatut(
+      jetonFT.data.token
     )
-
-    if (isFailure(statutResult)) {
+    if (isFailure(statutFT)) {
       return { echec: true }
     }
 
-    const dispositif = statutResult.data.estDemandeurEmploi
-      ? Profil.Dispositif.DEMANDEUR_D_EMPLOI
-      : Profil.Dispositif.ESPACE_CANDIDAT
-
-    return { dispositif }
+    return {
+      dispositif: statutFT.data.estDemandeurEmploi
+        ? Profil.Dispositif.DEMANDEUR_D_EMPLOI
+        : Profil.Dispositif.ESPACE_CANDIDAT
+    }
   }
 }

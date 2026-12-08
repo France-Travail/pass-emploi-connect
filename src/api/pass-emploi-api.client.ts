@@ -219,15 +219,11 @@ export class PassEmploiAPIClient extends ExternalApiClient {
 
       return success(apiResponse.data.profil)
     } catch (e) {
-      const axiosError = e as AxiosError
-      if (axiosError.response?.status === 404) {
+      const status = (e as AxiosError).response?.status
+      if (status === 404) {
         return failure(new NonTrouveError('Utilisateur', sub))
       }
-      const is4xx =
-        axiosError.response?.status &&
-        axiosError.response.status >= 400 &&
-        axiosError.response.status < 500
-      if (!is4xx) {
+      if (!status || status >= 500) {
         this.apmService.captureError(
           e instanceof Error ? e : new Error(String(e))
         )
