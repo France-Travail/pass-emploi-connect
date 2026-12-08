@@ -6,10 +6,16 @@ import { OidcService } from './oidc.service'
 import { OidcProviderModuleProvider } from './provider'
 import { TokenExchangeGrant } from './token-exchange.grant'
 import { APIModule } from '../api/api.module'
+import { VerifierStatutFTUsecase } from '../statut-ft/verifier-statut-ft.usecase'
 
 @Module({
   imports: [ConfigModule, TokenModule, APIModule],
-  providers: [OidcService, OidcProviderModuleProvider, TokenExchangeGrant],
+  providers: [
+    OidcService,
+    OidcProviderModuleProvider,
+    TokenExchangeGrant,
+    VerifierStatutFTUsecase
+  ],
   exports: [OidcService, TokenExchangeGrant],
   controllers: [OidcController]
 })

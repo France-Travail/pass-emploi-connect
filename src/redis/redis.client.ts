@@ -42,15 +42,18 @@ export class RedisClient implements OnModuleDestroy {
     )
   }
 
-  async acquireLock(key: string, value: string): Promise<boolean> {
-    const lockExpiryInSeconds = 30
+  async acquireLock(
+    key: string,
+    value: string,
+    expiryInSeconds = 30
+  ): Promise<boolean> {
     const redisExpiryOption = 'EX'
     const redisSetOnlyIfNotExistingOption = 'NX'
     const result = await this.redis.set(
       key,
       value,
       redisExpiryOption,
-      lockExpiryInSeconds,
+      expiryInSeconds,
       redisSetOnlyIfNotExistingOption
     )
     return result === 'OK'
