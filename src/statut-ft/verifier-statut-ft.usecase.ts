@@ -3,14 +3,14 @@ import { Account } from '../domain/account'
 import { Profil, User } from '../domain/user'
 import {
   CorpsVerificationStatutFT,
-  PassEmploiAPIClient
+  PassEmploiAPIClient,
+  UtilisateurAuRefresh
 } from '../api/pass-emploi-api.client'
 import { GetAccessTokenUsecase } from '../token/get-access-token.usecase'
 import { FrancetravailAPIClient } from '../api/francetravail-api.client'
 import { RedisClient } from '../redis/redis.client'
 import { rootLogger, toEcsError } from '../utils/monitoring/logger.module'
 import { isFailure } from '../utils/result/result'
-import * as uuid from 'uuid'
 
 const DELAI_VERIFICATION_STATUT_FT_MS = 3000
 const TTL_VERROU_VERIFICATION_STATUT_FT_S = 60
@@ -26,21 +26,21 @@ export class VerifierStatutFTUsecase {
 
   async execute(inputs: {
     account: Account
-    profilActuel: Profil
-  }): Promise<Profil> {
-    const { account, profilActuel } = inputs
+    utilisateur: UtilisateurAuRefresh
+  }): Promise<User> {
+    const { account, utilisateur } = inputs
 
-    if (!this.doitVerifier(account)) {
-      return profilActuel
+    if (!utilisateur.doitVerifierStatutFT) {
+      return utilisateur.user
     }
 
     let timeoutId: NodeJS.Timeout | undefined
 
     try {
-      const verificationPromise = this.verifier(account, profilActuel)
-      const timeoutPromise = new Promise<Profil>(resolve => {
+      const verificationPromise = this.verifier(account, utilisateur.user)
+      const timeoutPromise = new Promise<User>(resolve => {
         timeoutId = setTimeout(() => {
-          resolve(profilActuel)
+          resolve(utilisateur.user)
         }, DELAI_VERIFICATION_STATUT_FT_MS)
       })
 
@@ -53,22 +53,11 @@ export class VerifierStatutFTUsecase {
     }
   }
 
-  private doitVerifier(account: Account): boolean {
-    return (
-      account.type === User.Type.JEUNE &&
-      (account.structure === User.Structure.FT_DEMANDEUR_D_EMPLOI ||
-        account.structure === User.Structure.FT_ESPACE_CANDIDAT)
-    )
-  }
-
-  private async verifier(
-    account: Account,
-    profilActuel: Profil
-  ): Promise<Profil> {
+  private async verifier(account: Account, user: User): Promise<User> {
     try {
       const accountId = Account.fromAccountToAccountId(account)
       const lockKey = `verification_statut_ft:${accountId}`
-      const lockValue = uuid.v4()
+      const lockValue = new Date().toISOString()
 
       const lockAcquired = await this.redisClient.acquireLock(
         lockKey,
@@ -77,60 +66,56 @@ export class VerifierStatutFTUsecase {
       )
 
       if (!lockAcquired) {
-        return profilActuel
+        return user
       }
 
       const tokenResult = await this.getAccessTokenUsecase.execute({ account })
+      const corps = await this.decideDuCorps(tokenResult)
 
-      if (isFailure(tokenResult)) {
-        await this.passEmploiAPIClient.putDispositif(account.sub, {
-          echec: true
-        })
-        return profilActuel
-      }
-
-      const statutResult = await this.francetravailAPIClient.getStatut(
-        tokenResult.data.token
-      )
-
-      if (isFailure(statutResult)) {
-        await this.passEmploiAPIClient.putDispositif(account.sub, {
-          echec: true
-        })
-        return profilActuel
-      }
-
-      const dispositif = statutResult.data.estDemandeurEmploi
-        ? Profil.Dispositif.DEMANDEUR_D_EMPLOI
-        : Profil.Dispositif.ESPACE_CANDIDAT
-
-      const corps: CorpsVerificationStatutFT = { dispositif }
       const putResult = await this.passEmploiAPIClient.putDispositif(
         account.sub,
         corps
       )
 
       if (isFailure(putResult)) {
-        return profilActuel
+        return user
       }
 
-      return putResult.data
+      return { ...user, userProfile: putResult.data }
     } catch (e) {
       rootLogger.error(
         {
           context: 'VerifierStatutFTUsecase',
-          event: {
-            action: 'statut_ft_verification_failed',
-            outcome: 'failure'
-          },
           labels: {
             account_id: Account.fromAccountToAccountId(account)
           },
           error: toEcsError(e instanceof Error ? e : new Error(String(e)))
         },
-        'statut_ft_verification_failed'
+        'verification statut FT interrompue'
       )
-      return profilActuel
+      return user
     }
+  }
+
+  private async decideDuCorps(
+    tokenResult: Awaited<ReturnType<typeof this.getAccessTokenUsecase.execute>>
+  ): Promise<CorpsVerificationStatutFT> {
+    if (isFailure(tokenResult)) {
+      return { echec: true }
+    }
+
+    const statutResult = await this.francetravailAPIClient.getStatut(
+      tokenResult.data.token
+    )
+
+    if (isFailure(statutResult)) {
+      return { echec: true }
+    }
+
+    const dispositif = statutResult.data.estDemandeurEmploi
+      ? Profil.Dispositif.DEMANDEUR_D_EMPLOI
+      : Profil.Dispositif.ESPACE_CANDIDAT
+
+    return { dispositif }
   }
 }

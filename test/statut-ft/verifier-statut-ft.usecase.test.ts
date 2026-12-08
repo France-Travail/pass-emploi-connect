@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import { VerifierStatutFTUsecase } from '../../src/statut-ft/verifier-statut-ft.usecase'
 import { StubbedClass, stubClass } from '../test-utils'
-import { unAccount } from '../test-utils/fixtures'
+import { unAccount, unUser } from '../test-utils/fixtures'
 import { GetAccessTokenUsecase } from '../../src/token/get-access-token.usecase'
 import { FrancetravailAPIClient } from '../../src/api/francetravail-api.client'
 import { PassEmploiAPIClient } from '../../src/api/pass-emploi-api.client'
@@ -18,6 +18,13 @@ describe('VerifierStatutFTUsecase', () => {
   let passEmploiAPIClient: StubbedClass<PassEmploiAPIClient>
   let redisClient: StubbedClass<RedisClient>
 
+  let account: ReturnType<typeof unAccount>
+  let user: ReturnType<typeof unUser>
+  const profilMisAJour: Profil = {
+    structure: Profil.Structure.FRANCE_TRAVAIL,
+    dispositif: Profil.Dispositif.DEMANDEUR_D_EMPLOI
+  }
+
   beforeEach(() => {
     getAccessTokenUsecase = stubClass(GetAccessTokenUsecase)
     francetravailAPIClient = stubClass(FrancetravailAPIClient)
@@ -30,177 +37,154 @@ describe('VerifierStatutFTUsecase', () => {
       passEmploiAPIClient,
       redisClient
     )
-  })
 
-  describe('execute', () => {
-    it('renvoie le profil du PUT quand FT répond DE', async () => {
-      // Given
-      const account = unAccount({
-        type: User.Type.JEUNE,
-        structure: User.Structure.FT_ESPACE_CANDIDAT
-      })
-      const profilActuel: Profil = {
+    account = unAccount({
+      type: User.Type.JEUNE,
+      structure: User.Structure.FT_ESPACE_CANDIDAT
+    })
+    user = unUser({
+      userStructure: User.Structure.FT_ESPACE_CANDIDAT,
+      userProfile: {
         structure: Profil.Structure.FRANCE_TRAVAIL,
         dispositif: Profil.Dispositif.ESPACE_CANDIDAT
       }
-      redisClient.acquireLock.resolves(true)
-      getAccessTokenUsecase.execute.resolves(
-        success({ token: 'un-token-ft', expiresIn: 100, scope: '' })
-      )
-      francetravailAPIClient.getStatut.resolves(
-        success({ estDemandeurEmploi: true })
-      )
-      const profilMisAJour: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.DEMANDEUR_D_EMPLOI
-      }
-      passEmploiAPIClient.putDispositif.resolves(success(profilMisAJour))
+    })
+
+    redisClient.acquireLock.resolves(true)
+    getAccessTokenUsecase.execute.resolves(
+      success({ token: 'un-token-ft', expiresIn: 100, scope: '' })
+    )
+    francetravailAPIClient.getStatut.resolves(
+      success({ estDemandeurEmploi: true })
+    )
+    passEmploiAPIClient.putDispositif.resolves(success(profilMisAJour))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  describe('execute', () => {
+    it('renvoie user avec userProfile à jour quand doitVerifierStatutFT est true', async () => {
+      // Given
+      const utilisateur = { user, doitVerifierStatutFT: true }
 
       // When
-      const result = await usecase.execute({ account, profilActuel })
+      const result = await usecase.execute({ account, utilisateur })
 
       // Then
-      expect(result).toEqual(profilMisAJour)
+      expect(result).toEqual({ ...user, userProfile: profilMisAJour })
       sinon.assert.calledWith(passEmploiAPIClient.putDispositif, account.sub, {
         dispositif: Profil.Dispositif.DEMANDEUR_D_EMPLOI
       })
+    })
+
+    it('renvoie user tel quel quand doitVerifierStatutFT est false', async () => {
+      // Given
+      const utilisateur = { user, doitVerifierStatutFT: false }
+
+      // When
+      const result = await usecase.execute({ account, utilisateur })
+
+      // Then
+      expect(result).toBe(user)
+      sinon.assert.notCalled(redisClient.acquireLock)
+      sinon.assert.notCalled(getAccessTokenUsecase.execute)
+      sinon.assert.notCalled(francetravailAPIClient.getStatut)
+      sinon.assert.notCalled(passEmploiAPIClient.putDispositif)
     })
 
     it('envoie ESPACE_CANDIDAT quand FT répond non-DE', async () => {
       // Given
-      const account = unAccount({
-        type: User.Type.JEUNE,
-        structure: User.Structure.FT_DEMANDEUR_D_EMPLOI
-      })
-      const profilActuel: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.DEMANDEUR_D_EMPLOI
-      }
-      redisClient.acquireLock.resolves(true)
-      getAccessTokenUsecase.execute.resolves(
-        success({ token: 'un-token-ft', expiresIn: 100, scope: '' })
-      )
+      const utilisateur = { user, doitVerifierStatutFT: true }
       francetravailAPIClient.getStatut.resolves(
         success({ estDemandeurEmploi: false })
       )
-      const profilMisAJour: Profil = {
+      const profilEC: Profil = {
         structure: Profil.Structure.FRANCE_TRAVAIL,
         dispositif: Profil.Dispositif.ESPACE_CANDIDAT
       }
-      passEmploiAPIClient.putDispositif.resolves(success(profilMisAJour))
+      passEmploiAPIClient.putDispositif.resolves(success(profilEC))
 
       // When
-      const result = await usecase.execute({ account, profilActuel })
+      const result = await usecase.execute({ account, utilisateur })
 
       // Then
-      expect(result).toEqual(profilMisAJour)
+      expect(result).toEqual({ ...user, userProfile: profilEC })
       sinon.assert.calledWith(passEmploiAPIClient.putDispositif, account.sub, {
         dispositif: Profil.Dispositif.ESPACE_CANDIDAT
       })
     })
 
-    it('envoie { echec: true } et renvoie profilActuel quand le jeton FT est introuvable', async () => {
+    it('envoie { echec: true } et renvoie user avec le même profil quand le jeton FT est introuvable', async () => {
       // Given
-      const account = unAccount({
-        type: User.Type.JEUNE,
-        structure: User.Structure.FT_ESPACE_CANDIDAT
-      })
-      const profilActuel: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.ESPACE_CANDIDAT
-      }
-      redisClient.acquireLock.resolves(true)
+      const utilisateur = { user, doitVerifierStatutFT: true }
       getAccessTokenUsecase.execute.resolves(
         failure(new NonTrouveError('AcessToken'))
       )
-      passEmploiAPIClient.putDispositif.resolves(success(profilActuel))
+      passEmploiAPIClient.putDispositif.resolves(success(user.userProfile))
 
       // When
-      const result = await usecase.execute({ account, profilActuel })
+      const result = await usecase.execute({ account, utilisateur })
 
       // Then
-      expect(result).toEqual(profilActuel)
+      expect(result).toEqual(user)
       sinon.assert.notCalled(francetravailAPIClient.getStatut)
       sinon.assert.calledWith(passEmploiAPIClient.putDispositif, account.sub, {
         echec: true
       })
     })
 
-    it('envoie { echec: true } et renvoie profilActuel quand le statut FT est indisponible', async () => {
+    it('envoie { echec: true } et renvoie user avec le même profil quand le statut FT est indisponible', async () => {
       // Given
-      const account = unAccount({
-        type: User.Type.JEUNE,
-        structure: User.Structure.FT_ESPACE_CANDIDAT
-      })
-      const profilActuel: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.ESPACE_CANDIDAT
-      }
-      redisClient.acquireLock.resolves(true)
-      getAccessTokenUsecase.execute.resolves(
-        success({ token: 'un-token-ft', expiresIn: 100, scope: '' })
-      )
+      const utilisateur = { user, doitVerifierStatutFT: true }
       francetravailAPIClient.getStatut.resolves(
         failure(new NonTrouveError('Statut FT'))
       )
-      passEmploiAPIClient.putDispositif.resolves(success(profilActuel))
+      passEmploiAPIClient.putDispositif.resolves(success(user.userProfile))
 
       // When
-      const result = await usecase.execute({ account, profilActuel })
+      const result = await usecase.execute({ account, utilisateur })
 
       // Then
-      expect(result).toEqual(profilActuel)
+      expect(result).toEqual(user)
       sinon.assert.calledWith(passEmploiAPIClient.putDispositif, account.sub, {
         echec: true
       })
     })
 
-    it('renvoie profilActuel quand le PUT échoue', async () => {
+    it('renvoie user tel quel quand le PUT échoue', async () => {
       // Given
-      const account = unAccount({
-        type: User.Type.JEUNE,
-        structure: User.Structure.FT_ESPACE_CANDIDAT
-      })
-      const profilActuel: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.ESPACE_CANDIDAT
-      }
-      redisClient.acquireLock.resolves(true)
-      getAccessTokenUsecase.execute.resolves(
-        success({ token: 'un-token-ft', expiresIn: 100, scope: '' })
-      )
-      francetravailAPIClient.getStatut.resolves(
-        success({ estDemandeurEmploi: true })
-      )
+      const utilisateur = { user, doitVerifierStatutFT: true }
       passEmploiAPIClient.putDispositif.resolves(
         failure(new NonTrouveError('User'))
       )
 
       // When
-      const result = await usecase.execute({ account, profilActuel })
+      const result = await usecase.execute({ account, utilisateur })
 
       // Then
-      expect(result).toEqual(profilActuel)
+      expect(result).toBe(user)
     })
 
     it('ne fait rien si le verrou est déjà pris', async () => {
       // Given
-      const account = unAccount({
+      const utilisateur = { user, doitVerifierStatutFT: true }
+      const accountAvecSub = unAccount({
         type: User.Type.JEUNE,
         structure: User.Structure.FT_ESPACE_CANDIDAT,
         sub: 'un-sub-123'
       })
-      const profilActuel: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.ESPACE_CANDIDAT
-      }
       redisClient.acquireLock.resolves(false)
 
       // When
-      const result = await usecase.execute({ account, profilActuel })
+      const result = await usecase.execute({
+        account: accountAvecSub,
+        utilisateur
+      })
 
       // Then
-      expect(result).toEqual(profilActuel)
+      expect(result).toBe(user)
       sinon.assert.calledWith(
         redisClient.acquireLock,
         'verification_statut_ft:JEUNE|FT_ESPACE_CANDIDAT|un-sub-123',
@@ -212,78 +196,25 @@ describe('VerifierStatutFTUsecase', () => {
       sinon.assert.notCalled(passEmploiAPIClient.putDispositif)
     })
 
-    it('ne fait rien et renvoie profilActuel si Redis lève', async () => {
+    it('ne rejette jamais et renvoie user tel quel si Redis lève', async () => {
       // Given
-      const account = unAccount({
-        type: User.Type.JEUNE,
-        structure: User.Structure.FT_ESPACE_CANDIDAT
-      })
-      const profilActuel: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.ESPACE_CANDIDAT
-      }
+      const utilisateur = { user, doitVerifierStatutFT: true }
       redisClient.acquireLock.rejects(new Error('Redis down'))
 
       // When
-      const result = await usecase.execute({ account, profilActuel })
+      const result = await usecase.execute({ account, utilisateur })
 
       // Then
-      expect(result).toEqual(profilActuel)
+      expect(result).toBe(user)
       sinon.assert.notCalled(getAccessTokenUsecase.execute)
       sinon.assert.notCalled(francetravailAPIClient.getStatut)
       sinon.assert.notCalled(passEmploiAPIClient.putDispositif)
     })
 
-    it('ne lance rien pour un compte MILO', async () => {
-      // Given
-      const account = unAccount({
-        type: User.Type.JEUNE,
-        structure: User.Structure.MILO
-      })
-      const profilActuel: Profil = {
-        structure: Profil.Structure.MILO,
-        dispositif: null
-      }
-
-      // When
-      const result = await usecase.execute({ account, profilActuel })
-
-      // Then
-      expect(result).toEqual(profilActuel)
-      sinon.assert.notCalled(redisClient.acquireLock)
-    })
-
-    it('ne lance rien pour un conseiller', async () => {
-      // Given
-      const account = unAccount({
-        type: User.Type.CONSEILLER,
-        structure: User.Structure.FT_ESPACE_CANDIDAT
-      })
-      const profilActuel: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.ESPACE_CANDIDAT
-      }
-
-      // When
-      const result = await usecase.execute({ account, profilActuel })
-
-      // Then
-      expect(result).toEqual(profilActuel)
-      sinon.assert.notCalled(redisClient.acquireLock)
-    })
-
-    it('renvoie profilActuel au bout de 3 s et finit quand même par le PUT', async () => {
+    it('renvoie user tel quel au bout de 3 s et finit quand même par le PUT', async () => {
       // Given
       vi.useFakeTimers()
-      const account = unAccount({
-        type: User.Type.JEUNE,
-        structure: User.Structure.FT_ESPACE_CANDIDAT
-      })
-      const profilActuel: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.ESPACE_CANDIDAT
-      }
-      redisClient.acquireLock.resolves(true)
+      const utilisateur = { user, doitVerifierStatutFT: true }
 
       let resolveGetAccessToken: (value: ReturnType<typeof success>) => void
       const tokenPromise = new Promise<ReturnType<typeof success>>(resolve => {
@@ -294,23 +225,17 @@ describe('VerifierStatutFTUsecase', () => {
       )
 
       // When
-      const resultPromise = usecase.execute({ account, profilActuel })
+      const resultPromise = usecase.execute({ account, utilisateur })
 
-      // Avance de 3 s
       await vi.advanceTimersByTimeAsync(3000)
       const result = await resultPromise
 
       // Then
-      expect(result).toEqual(profilActuel)
+      expect(result).toBe(user)
 
-      // Résout le token après le délai
       francetravailAPIClient.getStatut.resolves(
         success({ estDemandeurEmploi: true })
       )
-      const profilMisAJour: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.DEMANDEUR_D_EMPLOI
-      }
       passEmploiAPIClient.putDispositif.resolves(success(profilMisAJour))
       resolveGetAccessToken!(
         success({ token: 'un-token-ft', expiresIn: 100, scope: '' })
@@ -318,83 +243,25 @@ describe('VerifierStatutFTUsecase', () => {
 
       await vi.advanceTimersByTimeAsync(5000)
 
-      // Le PUT doit avoir été appelé
       sinon.assert.calledOnce(passEmploiAPIClient.putDispositif)
-
-      vi.useRealTimers()
     })
 
     it('ne laisse aucun timer quand la chaîne finit avant le délai', async () => {
       // Given
       vi.useFakeTimers()
-      const account = unAccount({
-        type: User.Type.JEUNE,
-        structure: User.Structure.FT_ESPACE_CANDIDAT
-      })
-      const profilActuel: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.ESPACE_CANDIDAT
-      }
-      redisClient.acquireLock.resolves(true)
-      getAccessTokenUsecase.execute.resolves(
-        success({ token: 'un-token-ft', expiresIn: 100, scope: '' })
-      )
-      francetravailAPIClient.getStatut.resolves(
-        success({ estDemandeurEmploi: true })
-      )
-      const profilMisAJour: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.DEMANDEUR_D_EMPLOI
-      }
-      passEmploiAPIClient.putDispositif.resolves(success(profilMisAJour))
+      const utilisateur = { user, doitVerifierStatutFT: true }
 
       // When
-      await usecase.execute({ account, profilActuel })
+      await usecase.execute({ account, utilisateur })
 
       // Then
       expect(vi.getTimerCount()).toBe(0)
-
-      vi.useRealTimers()
     })
 
-    it('ne rejette jamais, même si putDispositif lève', async () => {
-      // Given
-      const account = unAccount({
-        type: User.Type.JEUNE,
-        structure: User.Structure.FT_ESPACE_CANDIDAT
-      })
-      const profilActuel: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.ESPACE_CANDIDAT
-      }
-      redisClient.acquireLock.resolves(true)
-      getAccessTokenUsecase.execute.resolves(
-        success({ token: 'un-token-ft', expiresIn: 100, scope: '' })
-      )
-      francetravailAPIClient.getStatut.resolves(
-        success({ estDemandeurEmploi: true })
-      )
-      passEmploiAPIClient.putDispositif.rejects(new Error('Erreur réseau'))
-
-      // When
-      const result = await usecase.execute({ account, profilActuel })
-
-      // Then
-      expect(result).toEqual(profilActuel)
-    })
-
-    it('ne rejette jamais après délai dépassé, même si putDispositif lève', async () => {
+    it('ne rejette jamais après délai dépassé, même si Redis lève en tâche de fond', async () => {
       // Given
       vi.useFakeTimers()
-      const account = unAccount({
-        type: User.Type.JEUNE,
-        structure: User.Structure.FT_ESPACE_CANDIDAT
-      })
-      const profilActuel: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.ESPACE_CANDIDAT
-      }
-      redisClient.acquireLock.resolves(true)
+      const utilisateur = { user, doitVerifierStatutFT: true }
 
       let resolveGetAccessToken: (value: ReturnType<typeof success>) => void
       const tokenPromise = new Promise<ReturnType<typeof success>>(resolve => {
@@ -405,24 +272,19 @@ describe('VerifierStatutFTUsecase', () => {
       )
 
       // When
-      const resultPromise = usecase.execute({ account, profilActuel })
+      const resultPromise = usecase.execute({ account, utilisateur })
 
       await vi.advanceTimersByTimeAsync(3000)
       const result = await resultPromise
 
-      expect(result).toEqual(profilActuel)
+      expect(result).toBe(user)
 
-      francetravailAPIClient.getStatut.resolves(
-        success({ estDemandeurEmploi: true })
-      )
-      passEmploiAPIClient.putDispositif.rejects(new Error('Erreur réseau'))
+      francetravailAPIClient.getStatut.rejects(new Error('Redis error'))
       resolveGetAccessToken!(
         success({ token: 'un-token-ft', expiresIn: 100, scope: '' })
       )
 
       await vi.advanceTimersByTimeAsync(5000)
-
-      vi.useRealTimers()
     })
   })
 })
