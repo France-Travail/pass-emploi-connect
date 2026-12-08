@@ -67,6 +67,12 @@ function estAccountInvite(accountId?: string): boolean {
 
 type OidcInteraction = InstanceType<Provider['Interaction']>
 
+// findAccount passe aussi par la branche « sans context.oidc.result » à l'échange
+// du code au login, sur userinfo et à l'échange de jeton : seul le refresh vérifie.
+export function estUnRefresh(ctx: KoaContextWithOIDC): boolean {
+  return ctx.oidc?.params?.grant_type === 'refresh_token'
+}
+
 // Sur /token, l'utilisateur n'est pas dans le RequestContext (pas de session) :
 // l'accountId (type|structure|sub) se récupère sur les entités du grant en cours
 function accountIdFromGrantContext(
@@ -289,7 +295,9 @@ export class OidcService {
             this.apmService.captureError(error)
             throw error
           }
-          user = await this.avecStatutFTVerifie(account, apiUser.data)
+          user = estUnRefresh(context)
+            ? await this.avecStatutFTVerifie(account, apiUser.data)
+            : apiUser.data.user
         }
         return {
           ...user,
