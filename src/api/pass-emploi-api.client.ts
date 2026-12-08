@@ -212,16 +212,26 @@ export class PassEmploiAPIClient extends ExternalApiClient {
       if (!apiResponse.data.profil) {
         return failure(
           new ErreurReseauIDP(
-            'Réponse API invalide : profil manquant dans la réponse'
+            'Profil manquant dans la réponse de mise à jour du dispositif'
           )
         )
       }
 
       return success(apiResponse.data.profil)
     } catch (e) {
-      this.apmService.captureError(
-        e instanceof Error ? e : new Error(String(e))
-      )
+      const axiosError = e as AxiosError
+      if (axiosError.response?.status === 404) {
+        return failure(new NonTrouveError('Utilisateur', sub))
+      }
+      const is4xx =
+        axiosError.response?.status &&
+        axiosError.response.status >= 400 &&
+        axiosError.response.status < 500
+      if (!is4xx) {
+        this.apmService.captureError(
+          e instanceof Error ? e : new Error(String(e))
+        )
+      }
       return failure(
         new ErreurReseauIDP(
           'Erreur réseau lors de la mise à jour du dispositif'
