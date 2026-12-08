@@ -2,10 +2,7 @@ import { StubbedType, stubInterface } from '@salesforce/ts-sinon'
 import { Request, Response } from 'express'
 import { InteractionResults, KoaContextWithOIDC } from 'oidc-provider'
 import { estUnRefresh, OidcService } from '../../src/oidc-provider/oidc.service'
-import { VerifierStatutFTUsecase } from '../../src/statut-ft/verifier-statut-ft.usecase'
 import { createSandbox, sinon } from '../test-utils'
-import { unAccount, unUser } from '../test-utils/fixtures'
-import { Profil, User } from '../../src/domain/user'
 
 // On instancie OidcService SANS son constructeur (qui monte un vrai Provider oidc-provider)
 // puis on lui injecte un provider mocké, afin de tester unitairement la récupération
@@ -22,16 +19,6 @@ function buildOidcServiceAvecRedis(
 ): OidcService {
   const service = buildOidcServiceWithProvider(oidc)
   ;(service as unknown as { redisClient: object }).redisClient = redisClient
-  return service
-}
-
-function buildOidcServiceAvecVerifierStatutFT(
-  verifierStatutFTUsecase: VerifierStatutFTUsecase
-): OidcService {
-  const service = Object.create(OidcService.prototype) as OidcService
-  ;(
-    service as unknown as { verifierStatutFTUsecase: VerifierStatutFTUsecase }
-  ).verifierStatutFTUsecase = verifierStatutFTUsecase
   return service
 }
 
@@ -287,71 +274,6 @@ describe('OidcService', () => {
     })
   })
 
-  describe('avecStatutFTVerifie', () => {
-    it("n'appelle pas la vérification quand doitVerifierStatutFT est false", async () => {
-      // Given
-      const executeStub = sandbox.stub()
-      const verifierStatutFTUsecase = {
-        execute: executeStub
-      } as unknown as VerifierStatutFTUsecase
-      const service = buildOidcServiceAvecVerifierStatutFT(
-        verifierStatutFTUsecase
-      )
-      const account = unAccount()
-      const user = unUser()
-      const utilisateur = { user, doitVerifierStatutFT: false }
-
-      // When
-      const result = await service.avecStatutFTVerifie(account, utilisateur)
-
-      // Then
-      sinon.assert.notCalled(executeStub)
-      expect(result).toBe(user)
-    })
-
-    it('remplace userProfile par celui de la vérification', async () => {
-      // Given
-      const profilVerifie: Profil = {
-        structure: Profil.Structure.FRANCE_TRAVAIL,
-        dispositif: Profil.Dispositif.DEMANDEUR_D_EMPLOI
-      }
-      const executeStub = sandbox.stub().resolves(profilVerifie)
-      const verifierStatutFTUsecase = {
-        execute: executeStub
-      } as unknown as VerifierStatutFTUsecase
-      const service = buildOidcServiceAvecVerifierStatutFT(
-        verifierStatutFTUsecase
-      )
-      const account = unAccount({
-        type: User.Type.JEUNE,
-        structure: User.Structure.FT_ESPACE_CANDIDAT
-      })
-      const user = unUser({
-        userStructure: User.Structure.FT_ESPACE_CANDIDAT,
-        userProfile: {
-          structure: Profil.Structure.FRANCE_TRAVAIL,
-          dispositif: Profil.Dispositif.ESPACE_CANDIDAT
-        }
-      })
-      const utilisateur = { user, doitVerifierStatutFT: true }
-
-      // When
-      const result = await service.avecStatutFTVerifie(account, utilisateur)
-
-      // Then
-      sinon.assert.calledOnceWithExactly(executeStub, {
-        account,
-        profilActuel: user.userProfile
-      })
-      expect(result).toEqual({
-        ...user,
-        userProfile: profilVerifie
-      })
-      expect(result.userStructure).toBe(User.Structure.FT_ESPACE_CANDIDAT)
-      expect(result).not.toHaveProperty('doitVerifierStatutFT')
-    })
-  })
-
   describe('estUnRefresh', () => {
     const contexteAvecGrant = (grantType?: string): KoaContextWithOIDC =>
       ({
@@ -362,13 +284,8 @@ describe('OidcService', () => {
       expect(estUnRefresh(contexteAvecGrant('refresh_token'))).toBe(true)
     })
 
-    it("faux pour l'échange du code au login, l'échange de jeton et userinfo", () => {
+    it("faux pour l'échange du code au login et userinfo", () => {
       expect(estUnRefresh(contexteAvecGrant('authorization_code'))).toBe(false)
-      expect(
-        estUnRefresh(
-          contexteAvecGrant('urn:ietf:params:oauth:grant-type:token-exchange')
-        )
-      ).toBe(false)
       expect(estUnRefresh(contexteAvecGrant(undefined))).toBe(false)
     })
   })

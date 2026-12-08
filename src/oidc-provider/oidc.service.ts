@@ -13,10 +13,7 @@ import {
 } from 'oidc-provider'
 import { Account } from '../domain/account'
 import { Profil, User } from '../domain/user'
-import {
-  PassEmploiAPIClient,
-  UtilisateurAuRefresh
-} from '../api/pass-emploi-api.client'
+import { PassEmploiAPIClient } from '../api/pass-emploi-api.client'
 import { RedisAdapter } from '../redis/redis.adapter'
 import { RedisInjectionToken } from '../redis/redis.provider'
 import { pagePortail, STYLES_CARTE } from './page-portail'
@@ -67,8 +64,7 @@ function estAccountInvite(accountId?: string): boolean {
 
 type OidcInteraction = InstanceType<Provider['Interaction']>
 
-// findAccount passe aussi par la branche « sans context.oidc.result » à l'échange
-// du code au login, sur userinfo et à l'échange de jeton : seul le refresh vérifie.
+// findAccount sert aussi au login, à userinfo et à /authorize : seul le grant refresh_token vérifie le statut FT.
 export function estUnRefresh(ctx: KoaContextWithOIDC): boolean {
   return ctx.oidc?.params?.grant_type === 'refresh_token'
 }
@@ -296,7 +292,10 @@ export class OidcService {
             throw error
           }
           user = estUnRefresh(context)
-            ? await this.avecStatutFTVerifie(account, apiUser.data)
+            ? await this.verifierStatutFTUsecase.execute({
+                account,
+                utilisateur: apiUser.data
+              })
             : apiUser.data.user
         }
         return {
@@ -649,25 +648,6 @@ export class OidcService {
 
   findGrant(grantId: string) {
     return this.oidc.Grant.find(grantId)
-  }
-
-  async avecStatutFTVerifie(
-    account: Account,
-    utilisateur: UtilisateurAuRefresh
-  ): Promise<User> {
-    if (!utilisateur.doitVerifierStatutFT) {
-      return utilisateur.user
-    }
-
-    const profilVerifie = await this.verifierStatutFTUsecase.execute({
-      account,
-      profilActuel: utilisateur.user.userProfile
-    })
-
-    return {
-      ...utilisateur.user,
-      userProfile: profilVerifie
-    }
   }
 
   async indexerGrantInvite(accountId: string, grantId: string): Promise<void> {
