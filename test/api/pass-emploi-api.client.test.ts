@@ -1,7 +1,12 @@
 import nock from 'nock'
+import { sinon } from '../test-utils'
 import { PassEmploiAPIClient } from '../../src/api/pass-emploi-api.client'
 import { ExternalApiLoggerService } from '../../src/utils/monitoring/external-api-logger.service'
-import { ErreurReseauIDP, NonTrouveError } from '../../src/utils/result/error'
+import {
+  ErreurReseauIDP,
+  NonTrouveError,
+  UtilisateurRattacheMiloError
+} from '../../src/utils/result/error'
 import {
   failure,
   isFailure,
@@ -313,6 +318,64 @@ describe('PassEmploiAPIClient', () => {
       expect(response).toEqual(
         failure(new NonTrouveError('Utilisateur', account.sub))
       )
+    })
+    it('retourne une UtilisateurRattacheMiloError quand le jeune a été rattaché à une Mission Locale (422)', async () => {
+      // Given
+      const captureError = sinon.stub()
+      ;(
+        passEmploiAPIClient as unknown as {
+          apmService: { captureError: sinon.SinonStub }
+        }
+      ).apmService = { captureError }
+      const account = unAccount()
+      const scope = nock('https://api.pass-emploi.fr')
+        .get('/auth/users/un-sub')
+        .query({
+          typeUtilisateur: account.type,
+          structure: 'MILO'
+        })
+        .reply(422, {
+          code: 'NON_TRAITABLE',
+          reason: 'UTILISATEUR_RATTACHE_MILO'
+        })
+
+      // When
+      const response = await passEmploiAPIClient.getUser(account)
+
+      // Then
+      expect(scope.isDone()).toBe(true)
+      expect(captureError.called).toBe(false)
+      expect(response).toEqual(
+        failure(new UtilisateurRattacheMiloError(account.sub))
+      )
+    })
+    it('retourne une ErreurReseauIDP sur un 422 avec un autre motif', async () => {
+      // Given
+      const captureError = sinon.stub()
+      ;(
+        passEmploiAPIClient as unknown as {
+          apmService: { captureError: sinon.SinonStub }
+        }
+      ).apmService = { captureError }
+      const account = unAccount()
+      const scope = nock('https://api.pass-emploi.fr')
+        .get('/auth/users/un-sub')
+        .query({
+          typeUtilisateur: account.type,
+          structure: 'MILO'
+        })
+        .reply(422, { code: 'NON_TRAITABLE', reason: 'UTILISATEUR_DEJA_MILO' })
+
+      // When
+      const response = await passEmploiAPIClient.getUser(account)
+
+      // Then
+      expect(scope.isDone()).toBe(true)
+      expect(captureError.calledOnce).toBe(true)
+      expect(isFailure(response)).toBe(true)
+      if (isFailure(response)) {
+        expect(response.error.code).toBe(ErreurReseauIDP.CODE)
+      }
     })
     it("retourne une ErreurReseauIDP quand l'API échoue autrement (5xx)", async () => {
       // Given
