@@ -451,6 +451,28 @@ describe('PassEmploiAPIClient', () => {
       }
     })
 
+    it('retourne une NonTrouveError quand le compte est introuvable (404)', async () => {
+      // Given
+      nock('https://api.pass-emploi.fr')
+        .put('/auth/users/un-sub/dispositif', {
+          dispositif: 'DEMANDEUR_D_EMPLOI'
+        })
+        .reply(404)
+        .isDone()
+
+      // When
+      const response = await passEmploiAPIClient.putDispositif('un-sub', {
+        dispositif: Profil.Dispositif.DEMANDEUR_D_EMPLOI
+      })
+
+      // Then
+      expect(isFailure(response)).toBe(true)
+      if (isFailure(response)) {
+        expect(response.error).toBeInstanceOf(NonTrouveError)
+        expect(response.error.code).toBe(NonTrouveError.CODE)
+      }
+    })
+
     it("renvoie un échec si l'API répond 500", async () => {
       // Given
       nock('https://api.pass-emploi.fr')
