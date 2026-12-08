@@ -9,6 +9,7 @@ import { GetAccessTokenUsecase } from '../token/get-access-token.usecase'
 import { FrancetravailAPIClient } from '../api/francetravail-api.client'
 import { RedisClient } from '../redis/redis.client'
 import { rootLogger, toEcsError } from '../utils/monitoring/logger.module'
+import { isFailure } from '../utils/result/result'
 import * as uuid from 'uuid'
 
 const DELAI_VERIFICATION_STATUT_FT_MS = 3000
@@ -69,16 +70,11 @@ export class VerifierStatutFTUsecase {
       const lockKey = `verification_statut_ft:${accountId}`
       const lockValue = uuid.v4()
 
-      let lockAcquired: boolean
-      try {
-        lockAcquired = await this.redisClient.acquireLock(
-          lockKey,
-          lockValue,
-          TTL_VERROU_VERIFICATION_STATUT_FT_S
-        )
-      } catch (_e) {
-        return profilActuel
-      }
+      const lockAcquired = await this.redisClient.acquireLock(
+        lockKey,
+        lockValue,
+        TTL_VERROU_VERIFICATION_STATUT_FT_S
+      )
 
       if (!lockAcquired) {
         return profilActuel
@@ -86,8 +82,10 @@ export class VerifierStatutFTUsecase {
 
       const tokenResult = await this.getAccessTokenUsecase.execute({ account })
 
-      if (!tokenResult._isSuccess) {
-        await this.envoyerEchec(account.sub)
+      if (isFailure(tokenResult)) {
+        await this.passEmploiAPIClient.putDispositif(account.sub, {
+          echec: true
+        })
         return profilActuel
       }
 
@@ -95,8 +93,10 @@ export class VerifierStatutFTUsecase {
         tokenResult.data.token
       )
 
-      if (!statutResult._isSuccess) {
-        await this.envoyerEchec(account.sub)
+      if (isFailure(statutResult)) {
+        await this.passEmploiAPIClient.putDispositif(account.sub, {
+          echec: true
+        })
         return profilActuel
       }
 
@@ -110,7 +110,7 @@ export class VerifierStatutFTUsecase {
         corps
       )
 
-      if (!putResult._isSuccess) {
+      if (isFailure(putResult)) {
         return profilActuel
       }
 
@@ -118,6 +118,7 @@ export class VerifierStatutFTUsecase {
     } catch (e) {
       rootLogger.error(
         {
+          context: 'VerifierStatutFTUsecase',
           event: {
             action: 'statut_ft_verification_failed',
             outcome: 'failure'
@@ -130,14 +131,6 @@ export class VerifierStatutFTUsecase {
         'statut_ft_verification_failed'
       )
       return profilActuel
-    }
-  }
-
-  private async envoyerEchec(sub: string): Promise<void> {
-    try {
-      await this.passEmploiAPIClient.putDispositif(sub, { echec: true })
-    } catch (_e) {
-      // Echec du PUT ignoré, le profil actuel sera retourné
     }
   }
 }
