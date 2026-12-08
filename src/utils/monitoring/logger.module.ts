@@ -6,6 +6,7 @@ import { LoggerModule } from 'nestjs-pino'
 import pino, { LoggerOptions, Logger as PinoInstance } from 'pino'
 import { ReqId } from 'pino-http'
 import { v4 as uuidV4 } from 'uuid'
+import { resoudreIpClient } from '../ip-client'
 import type { RequeteRefuseeParLeRateLimit } from '../../rate-limit/rate-limit.guard'
 import { getAPMInstance } from './apm.init'
 import { ContextKey, getContextValue } from './request-context'
@@ -44,12 +45,30 @@ const mixinMergeStrategy = (
   mixinObject: Record<string, unknown>
 ): Record<string, unknown> => deepMerge({ ...mixinObject }, mergeObject)
 
+interface SerializedReq {
+  id?: string
+  method?: string
+  url?: string
+  query?: unknown
+  params?: unknown
+  headers?: Record<string, string | string[] | undefined>
+  remoteAddress?: string
+  remotePort?: number
+}
+
 export const pinoSerializers = {
   err: (err: Error & { code?: string }): Record<string, unknown> => ({
     type: err.name,
     message: err.message,
     stack_trace: err.stack,
     ...(err.code && { code: err.code })
+  })
+}
+
+export const pinoHttpSerializers = {
+  req: (req: SerializedReq): SerializedReq & { client_ip?: string } => ({
+    ...req,
+    client_ip: resoudreIpClient(req.headers ?? {}, req.remoteAddress)
   })
 }
 
@@ -229,6 +248,9 @@ export function customLogLevel(
 
 const pinoHttpOptions = {
   logger: rootLogger,
+  serializers: {
+    req: pinoHttpSerializers.req
+  },
   autoLogging: {
     ignore: (req: IncomingMessage): boolean =>
       req.url?.endsWith('/health') ?? false

@@ -2,6 +2,7 @@ import { ExecutionContext } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { normalizeIp, ThrottlerOptions } from '@nestjs/throttler'
 import { Request } from 'express'
+import { resoudreIpClient } from '../utils/ip-client'
 import {
   estUnClientServeurAuthentifie,
   IdentifiantsClient
@@ -46,7 +47,15 @@ function ipDuClient(
   context: ExecutionContext
 ): string {
   const req = context.switchToHttp().getRequest<Request>()
-  return req.header('x-real-ip') ?? req.socket.remoteAddress ?? ''
+  return (
+    resoudreIpClient(
+      {
+        forwarded: req.header('forwarded'),
+        'x-real-ip': req.header('x-real-ip')
+      },
+      req.socket.remoteAddress
+    ) ?? ''
+  )
 }
 
 export function cleDuThrottler(
