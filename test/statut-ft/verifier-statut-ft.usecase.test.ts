@@ -230,6 +230,8 @@ describe('VerifierStatutFTUsecase', () => {
       // Then
       expect(result).toEqual(profilActuel)
       sinon.assert.notCalled(getAccessTokenUsecase.execute)
+      sinon.assert.notCalled(francetravailAPIClient.getStatut)
+      sinon.assert.notCalled(passEmploiAPIClient.putDispositif)
     })
 
     it('ne lance rien pour un compte MILO', async () => {
