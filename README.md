@@ -2,7 +2,7 @@
 
 ### Pré-requis <a name="pré-requis"></a>
 
-- Node 20
+- Node : version du `.nvmrc`
 - Docker et docker compose
 - Lancer `yarn`
 
@@ -24,7 +24,11 @@ Le fichier d'env est chiffré et versionné
 
 ### Lancer les tests
 
-- `yarn test`
+- `yarn test:local` : démarre le Redis Docker (`cej-auth-redis`) et lance la suite sur sa base 15, à l'écart
+  des données de dev (base 0). `yarn test` fait la même chose avec la couverture.
+- Un fichier : `yarn test:local test/chemin/fichier.test.ts`
+- Depuis un worktree, `yarn test:local` échoue : le conteneur a un nom fixe et existe déjà. Réutiliser le
+  Redis lancé : `REDIS_URL=redis://:myredispassword@localhost:6777/15 yarn vitest run`
 
 ### METTRE EN PROD
 
@@ -34,10 +38,10 @@ Depuis `develop` :
 2. Faire une nouvelle release `yarn release:<level: patch | minor | major>`
 3. `git push --tags`
 4. `git push origin develop`
-5. OPTIONNEL : Créer la PR depuis `develop` sur `master` (pour vérifier les changements)
-6. Se positionner sur `master` et pull
-7. `git merge develop` sur `master`
-8. `git push` sur `master`
+5. OPTIONNEL : Créer la PR depuis `develop` sur `main` (pour vérifier les changements)
+6. Se positionner sur `main` et pull
+7. `git merge develop` sur `main`
+8. `git push` sur `main`
 
 Mettre en PROD un **HOTFIX** : faire une nouvelle version (`yarn release`) et un `cherry-pick`
 
