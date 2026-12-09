@@ -20,6 +20,7 @@ import { ValidateJWTUsecase } from './verify-jwt.usecase'
   ],
   exports: [
     RedisProvider,
+    RedisClient,
     TokenService,
     ValidateJWTUsecase,
     GetAccessTokenUsecase

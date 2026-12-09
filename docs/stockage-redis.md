@@ -53,13 +53,14 @@ le client** (cookie, token), ou d'un index.
 
 ### Clés propres à connect (`RedisClient`)
 
-| Clé                                       | Type             | TTL            | Rôle                                                  |
-| ----------------------------------------- | ---------------- | -------------- | ----------------------------------------------------- |
-| `access_token:<accountId>`                | STRING           | expiration IdP | token IdP                                             |
-| `refresh_token:<accountId>`               | STRING           | expiration IdP | token IdP                                             |
-| `access_token_lock:<accountId>`           | STRING           | 30 s           | verrou de rafraîchissement du token IdP               |
-| `grant_invite:<accountId>`                | STRING → grantId | aucun          | index invité → grant, pour la suppression             |
-| `ContextStorage:<type>-<structure>-<clé>` | STRING           | aucun          | cache de config IdP, **global** (pas par utilisateur) |
+| Clé                                       | Type             | TTL            | Rôle                                                                                         |
+| ----------------------------------------- | ---------------- | -------------- | -------------------------------------------------------------------------------------------- |
+| `access_token:<accountId>`                | STRING           | expiration IdP | token IdP                                                                                    |
+| `refresh_token:<accountId>`               | STRING           | expiration IdP | token IdP                                                                                    |
+| `access_token_lock:<accountId>`           | STRING           | 30 s           | verrou de rafraîchissement du token IdP                                                      |
+| `grant_invite:<accountId>`                | STRING → grantId | aucun          | index invité → grant, pour la suppression                                                    |
+| `verification_statut_ft:<accountId>`      | STRING           | 60 s           | verrou : une seule vérification du statut FT à la fois, au refresh d'un jeune non accompagné |
+| `ContextStorage:<type>-<structure>-<clé>` | STRING           | aucun          | cache de config IdP, **global** (pas par utilisateur)                                        |
 
 ### Redis des quotas (séparé)
 

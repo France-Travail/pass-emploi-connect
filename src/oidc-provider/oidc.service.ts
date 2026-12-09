@@ -30,6 +30,7 @@ import { getAPMInstance } from '../utils/monitoring/apm.init'
 import { rootLogger, toEcsError } from '../utils/monitoring/logger.module'
 import { ContextKey, RequestContext } from '../utils/monitoring/request-context'
 import { NonTrouveError } from '../utils/result/error'
+import { VerifierStatutFTUsecase } from '../statut-ft/verifier-statut-ft.usecase'
 
 // Noms par défaut des cookies d'interaction oidc-provider (cookies.names non surchargé).
 // cookieName() n'étant pas typé publiquement, on les fige ici.
@@ -63,6 +64,11 @@ function estAccountInvite(accountId?: string): boolean {
 
 type OidcInteraction = InstanceType<Provider['Interaction']>
 
+// findAccount sert aussi au login, à userinfo et à /authorize : seul le grant refresh_token vérifie le statut FT.
+export function estUnRefresh(ctx: KoaContextWithOIDC): boolean {
+  return ctx.oidc?.params?.grant_type === 'refresh_token'
+}
+
 // Sur /token, l'utilisateur n'est pas dans le RequestContext (pas de session) :
 // l'accountId (type|structure|sub) se récupère sur les entités du grant en cours
 function accountIdFromGrantContext(
@@ -89,7 +95,8 @@ export class OidcService {
     @Inject(OIDC_PROVIDER_MODULE) private readonly opm: OidcProviderModule,
     @Inject(RedisInjectionToken) private readonly redisClient: Redis,
     private readonly tokenExchangeGrant: TokenExchangeGrant,
-    private readonly passemploiapiService: PassEmploiAPIClient
+    private readonly passemploiapiService: PassEmploiAPIClient,
+    private readonly verifierStatutFTUsecase: VerifierStatutFTUsecase
   ) {
     const oidcPort = this.configService.get<string>('publicAddress')!
     const clients = this.configService.get('clients')
@@ -284,7 +291,12 @@ export class OidcService {
             this.apmService.captureError(error)
             throw error
           }
-          user = apiUser.data
+          user = estUnRefresh(context)
+            ? await this.verifierStatutFTUsecase.execute({
+                account,
+                utilisateur: apiUser.data
+              })
+            : apiUser.data.user
         }
         return {
           ...user,

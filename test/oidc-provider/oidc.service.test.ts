@@ -1,7 +1,7 @@
 import { StubbedType, stubInterface } from '@salesforce/ts-sinon'
 import { Request, Response } from 'express'
-import { InteractionResults } from 'oidc-provider'
-import { OidcService } from '../../src/oidc-provider/oidc.service'
+import { InteractionResults, KoaContextWithOIDC } from 'oidc-provider'
+import { estUnRefresh, OidcService } from '../../src/oidc-provider/oidc.service'
 import { createSandbox, sinon } from '../test-utils'
 
 // On instancie OidcService SANS son constructeur (qui monte un vrai Provider oidc-provider)
@@ -271,6 +271,22 @@ describe('OidcService', () => {
       expect(revoque).toBe(false)
       sinon.assert.notCalled(oidc.RefreshToken.revokeByGrantId)
       sinon.assert.notCalled(redisClient.del)
+    })
+  })
+
+  describe('estUnRefresh', () => {
+    const contexteAvecGrant = (grantType?: string): KoaContextWithOIDC =>
+      ({
+        oidc: { params: { grant_type: grantType } }
+      } as unknown as KoaContextWithOIDC)
+
+    it('vrai pour le grant refresh_token', () => {
+      expect(estUnRefresh(contexteAvecGrant('refresh_token'))).toBe(true)
+    })
+
+    it("faux pour l'échange du code au login et userinfo", () => {
+      expect(estUnRefresh(contexteAvecGrant('authorization_code'))).toBe(false)
+      expect(estUnRefresh(contexteAvecGrant(undefined))).toBe(false)
     })
   })
 })
