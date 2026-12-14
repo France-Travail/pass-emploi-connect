@@ -116,44 +116,96 @@ describe('VerifierStatutFTUsecase', () => {
       })
     })
 
-    it('envoie { echec: true } et renvoie user avec le même profil quand le jeton FT est introuvable', async () => {
+    it('pose la clé à 24 h une fois le dispositif enregistré', async () => {
+      // Given
+      const utilisateur = { user, doitVerifierStatutFT: true }
+      const accountAvecSub = unAccount({
+        type: User.Type.JEUNE,
+        structure: User.Structure.FT_ESPACE_CANDIDAT,
+        sub: 'un-sub-123'
+      })
+
+      // When
+      await usecase.execute({ account: accountAvecSub, utilisateur })
+
+      // Then
+      sinon.assert.calledWith(
+        redisClient.acquireLock,
+        'verification_statut_ft:JEUNE|FT_ESPACE_CANDIDAT|un-sub-123',
+        sinon.match.string,
+        3600
+      )
+      sinon.assert.calledWith(
+        redisClient.setWithExpiry,
+        'verification_statut_ft',
+        'JEUNE|FT_ESPACE_CANDIDAT|un-sub-123',
+        sinon.match.string,
+        86400
+      )
+    })
+
+    it('renvoie le profil à jour même si la clé de fréquence ne peut pas être posée', async () => {
+      // Given
+      const utilisateur = { user, doitVerifierStatutFT: true }
+      redisClient.setWithExpiry.rejects(new Error('Redis down'))
+
+      // When
+      const result = await usecase.execute({ account, utilisateur })
+
+      // Then
+      expect(result).toEqual({ ...user, userProfile: profilMisAJour })
+    })
+
+    it('ne fait pas de PUT et laisse la clé à 1 h quand le jeton FT est introuvable', async () => {
       // Given
       const utilisateur = { user, doitVerifierStatutFT: true }
       getAccessTokenUsecase.execute.resolves(
         failure(new NonTrouveError('AcessToken'))
       )
-      passEmploiAPIClient.putDispositif.resolves(success(user.userProfile))
 
       // When
       const result = await usecase.execute({ account, utilisateur })
 
       // Then
-      expect(result).toEqual(user)
+      expect(result).toBe(user)
       sinon.assert.notCalled(francetravailAPIClient.getStatut)
-      sinon.assert.calledWith(passEmploiAPIClient.putDispositif, account.sub, {
-        echec: true
-      })
+      sinon.assert.notCalled(passEmploiAPIClient.putDispositif)
+      sinon.assert.notCalled(redisClient.setWithExpiry)
+      sinon.assert.notCalled(redisClient.releaseLock)
+      sinon.assert.notCalled(redisClient.delete)
     })
 
-    it('envoie { echec: true } et renvoie user avec le même profil quand le statut FT est indisponible', async () => {
+    it('ne fait pas de PUT et laisse la clé à 1 h quand le statut FT lève', async () => {
+      // Given
+      const utilisateur = { user, doitVerifierStatutFT: true }
+      francetravailAPIClient.getStatut.rejects(new Error('FT down'))
+
+      // When
+      const result = await usecase.execute({ account, utilisateur })
+
+      // Then
+      expect(result).toBe(user)
+      sinon.assert.notCalled(passEmploiAPIClient.putDispositif)
+      sinon.assert.notCalled(redisClient.setWithExpiry)
+    })
+
+    it('ne fait pas de PUT et laisse la clé à 1 h quand le statut FT est indisponible', async () => {
       // Given
       const utilisateur = { user, doitVerifierStatutFT: true }
       francetravailAPIClient.getStatut.resolves(
         failure(new NonTrouveError('Statut FT'))
       )
-      passEmploiAPIClient.putDispositif.resolves(success(user.userProfile))
 
       // When
       const result = await usecase.execute({ account, utilisateur })
 
       // Then
-      expect(result).toEqual(user)
-      sinon.assert.calledWith(passEmploiAPIClient.putDispositif, account.sub, {
-        echec: true
-      })
+      expect(result).toBe(user)
+      sinon.assert.notCalled(passEmploiAPIClient.putDispositif)
+      sinon.assert.notCalled(redisClient.setWithExpiry)
     })
 
-    it('renvoie user tel quel quand le PUT échoue', async () => {
+    it('renvoie user tel quel et laisse la clé à 1 h quand le PUT échoue', async () => {
       // Given
       const utilisateur = { user, doitVerifierStatutFT: true }
       passEmploiAPIClient.putDispositif.resolves(
@@ -165,9 +217,10 @@ describe('VerifierStatutFTUsecase', () => {
 
       // Then
       expect(result).toBe(user)
+      sinon.assert.notCalled(redisClient.setWithExpiry)
     })
 
-    it('ne fait rien si le verrou est déjà pris', async () => {
+    it('ne fait rien si la clé de fréquence est déjà posée', async () => {
       // Given
       const utilisateur = { user, doitVerifierStatutFT: true }
       const accountAvecSub = unAccount({
@@ -185,12 +238,6 @@ describe('VerifierStatutFTUsecase', () => {
 
       // Then
       expect(result).toBe(user)
-      sinon.assert.calledWith(
-        redisClient.acquireLock,
-        'verification_statut_ft:JEUNE|FT_ESPACE_CANDIDAT|un-sub-123',
-        sinon.match.string,
-        60
-      )
       sinon.assert.notCalled(getAccessTokenUsecase.execute)
       sinon.assert.notCalled(francetravailAPIClient.getStatut)
       sinon.assert.notCalled(passEmploiAPIClient.putDispositif)
@@ -244,6 +291,13 @@ describe('VerifierStatutFTUsecase', () => {
       await vi.advanceTimersByTimeAsync(5000)
 
       sinon.assert.calledOnce(passEmploiAPIClient.putDispositif)
+      sinon.assert.calledWith(
+        redisClient.setWithExpiry,
+        'verification_statut_ft',
+        sinon.match.string,
+        sinon.match.string,
+        86400
+      )
     })
 
     it('ne laisse aucun timer quand la chaîne finit avant le délai', async () => {

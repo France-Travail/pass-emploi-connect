@@ -10,10 +10,12 @@ import { GetAccessTokenUsecase } from '../token/get-access-token.usecase'
 import { FrancetravailAPIClient } from '../api/francetravail-api.client'
 import { RedisClient } from '../redis/redis.client'
 import { rootLogger, toEcsError } from '../utils/monitoring/logger.module'
-import { isFailure } from '../utils/result/result'
+import { isFailure, Result, success } from '../utils/result/result'
 
 const DELAI_VERIFICATION_STATUT_FT_MS = 3000
-const TTL_VERROU_VERIFICATION_STATUT_FT_S = 60
+const PREFIXE_CLE_VERIFICATION_STATUT_FT = 'verification_statut_ft'
+const DELAI_AVANT_NOUVEL_ESSAI_S = 3600
+const FREQUENCE_VERIFICATION_STATUT_FT_S = 24 * 3600
 
 @Injectable()
 export class VerifierStatutFTUsecase {
@@ -55,65 +57,85 @@ export class VerifierStatutFTUsecase {
   private async verifier(account: Account, user: User): Promise<User> {
     try {
       const accountId = Account.fromAccountToAccountId(account)
-      const lockKey = `verification_statut_ft:${accountId}`
-      const lockValue = new Date().toISOString()
+      const valeur = new Date().toISOString()
 
-      const lockAcquired = await this.redisClient.acquireLock(
-        lockKey,
-        lockValue,
-        TTL_VERROU_VERIFICATION_STATUT_FT_S
+      const cleAcquise = await this.redisClient.acquireLock(
+        `${PREFIXE_CLE_VERIFICATION_STATUT_FT}:${accountId}`,
+        valeur,
+        DELAI_AVANT_NOUVEL_ESSAI_S
       )
 
-      if (!lockAcquired) {
+      if (!cleAcquise) {
         return user
       }
 
-      const corps = await this.decideDuCorps(account)
+      const dispositif = await this.lireDispositifFT(account)
+      if (isFailure(dispositif)) {
+        return user
+      }
 
       const putResult = await this.passEmploiAPIClient.putDispositif(
         account.sub,
-        corps
+        { dispositif: dispositif.data }
       )
-
       if (isFailure(putResult)) {
         return user
       }
 
-      return { ...user, userProfile: putResult.data }
+      const userAJour = { ...user, userProfile: putResult.data }
+
+      try {
+        await this.redisClient.setWithExpiry(
+          PREFIXE_CLE_VERIFICATION_STATUT_FT,
+          accountId,
+          valeur,
+          FREQUENCE_VERIFICATION_STATUT_FT_S
+        )
+      } catch (e) {
+        this.loguerErreur(accountId, e, 'frequence statut FT non enregistree')
+      }
+
+      return userAJour
     } catch (e) {
-      rootLogger.error(
-        {
-          context: 'VerifierStatutFTUsecase',
-          labels: {
-            account_id: Account.fromAccountToAccountId(account)
-          },
-          error: toEcsError(e instanceof Error ? e : new Error(String(e)))
-        },
+      this.loguerErreur(
+        Account.fromAccountToAccountId(account),
+        e,
         'verification statut FT interrompue'
       )
       return user
     }
   }
 
-  private async decideDuCorps(
+  private loguerErreur(accountId: string, e: unknown, message: string): void {
+    rootLogger.error(
+      {
+        context: 'VerifierStatutFTUsecase',
+        labels: { account_id: accountId },
+        error: toEcsError(e instanceof Error ? e : new Error(String(e)))
+      },
+      message
+    )
+  }
+
+  private async lireDispositifFT(
     account: Account
-  ): Promise<CorpsVerificationStatutFT> {
+  ): Promise<Result<CorpsVerificationStatutFT['dispositif']>> {
     const jetonFT = await this.getAccessTokenUsecase.execute({ account })
     if (isFailure(jetonFT)) {
-      return { echec: true }
+      return jetonFT
     }
 
     const statutFT = await this.francetravailAPIClient.getStatut(
       jetonFT.data.token
     )
     if (isFailure(statutFT)) {
-      return { echec: true }
+      return statutFT
     }
 
-    return {
-      dispositif: statutFT.data.estDemandeurEmploi
+    return success(
+      statutFT.data.estDemandeurEmploi
         ? Profil.Dispositif.DEMANDEUR_D_EMPLOI
         : Profil.Dispositif.ESPACE_CANDIDAT
-    }
+    )
   }
 }

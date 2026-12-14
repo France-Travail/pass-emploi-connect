@@ -30,13 +30,11 @@ export interface UtilisateurAuRefresh {
   doitVerifierStatutFT: boolean
 }
 
-export type CorpsVerificationStatutFT =
-  | {
-      dispositif:
-        | Profil.Dispositif.DEMANDEUR_D_EMPLOI
-        | Profil.Dispositif.ESPACE_CANDIDAT
-    }
-  | { echec: true }
+export type CorpsVerificationStatutFT = {
+  dispositif:
+    | Profil.Dispositif.DEMANDEUR_D_EMPLOI
+    | Profil.Dispositif.ESPACE_CANDIDAT
+}
 
 @Injectable()
 export class PassEmploiAPIClient extends ExternalApiClient {

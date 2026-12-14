@@ -59,7 +59,7 @@ le client** (cookie, token), ou d'un index.
 | `refresh_token:<accountId>`               | STRING           | expiration IdP | token IdP                                                                                    |
 | `access_token_lock:<accountId>`           | STRING           | 30 s           | verrou de rafraîchissement du token IdP                                                      |
 | `grant_invite:<accountId>`                | STRING → grantId | aucun          | index invité → grant, pour la suppression                                                    |
-| `verification_statut_ft:<accountId>`      | STRING           | 60 s           | verrou : une seule vérification du statut FT à la fois, au refresh d'un jeune non accompagné |
+| `verification_statut_ft:<accountId>`      | STRING           | 1 h puis 24 h  | verrou, backoff d'échec (1 h) et fréquence (24 h après succès) de la vérification du statut FT |
 | `ContextStorage:<type>-<structure>-<clé>` | STRING           | aucun          | cache de config IdP, **global** (pas par utilisateur)                                        |
 
 ### Redis des quotas (séparé)
@@ -113,7 +113,7 @@ flowchart LR
 | ------------------------------------------------------------- | ------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Login (callback IdP)                                          | cookie `_interaction`     | `Interaction`                                | + tokens IdP, + `Grant`, + `Session`, + `AuthorizationCode` (+ `grant_invite` si invité) |
 | Échange du code                                               | `code` + PKCE             | `AuthorizationCode`                          | code `consumed`, + `RefreshToken`                                                        |
-| Refresh                                                       | `refresh_token`           | `RefreshToken`, `Grant`, `findAccount` (api) | — (pas de rotation)                                                                      |
+| Refresh                                                       | `refresh_token`           | `RefreshToken`, `Grant`, `findAccount` (api) | `verification_statut_ft` (jeune FT non accompagné), pas de rotation                      |
 | `/authorize` avec session                                     | cookie `_session`         | `Session`, `findAccount`                     | nouveau `AuthorizationCode`                                                              |
 | Token exchange (api)                                          | JWT api                   | tokens IdP `:accountId`                      | tokens IdP si rafraîchis                                                                 |
 | Logout (`/logout`)                                            | cookie `_session`         | `Session`                                    | web : − grant du client et ses tokens ; app : rien (voir ci-dessous)                     |
