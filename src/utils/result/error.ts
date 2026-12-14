@@ -76,3 +76,14 @@ export class UtilisateurNonTraitable implements DomainError {
     this.population = population
   }
 }
+
+export class UtilisateurRattacheMiloError implements DomainError {
+  static CODE = 'UTILISATEUR_RATTACHE_MILO'
+  readonly code: string = UtilisateurRattacheMiloError.CODE
+  readonly reason: string = UtilisateurRattacheMiloError.CODE
+  readonly message: string
+
+  constructor(sub: string) {
+    this.message = `Utilisateur ${sub} rattaché à une Mission Locale`
+  }
+}
