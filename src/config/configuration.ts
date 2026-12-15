@@ -76,6 +76,10 @@ export default () => {
     // Opt-in strict : mode non accompagné FT jeune (DEMANDEUR_D_EMPLOI / ESPACE_CANDIDAT) actif seulement si 'true'
     ftJeuneModeNonAccompagneActif:
       process.env.FT_JEUNE_MODE_NON_ACCOMPAGNE_ACTIF === 'true',
+    conseillerTest: {
+      actif: process.env.CONSEILLER_TEST_ACTIF === 'true',
+      motDePasse: process.env.CONSEILLER_TEST_MOT_DE_PASSE || undefined
+    },
     port: process.env.PORT ? parseInt(process.env.PORT, 10) : 5050,
     publicAddress:
       process.env.PUBLIC_ADDRESS ||

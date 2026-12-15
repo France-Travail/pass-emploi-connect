@@ -4,6 +4,14 @@ export const configurationSchema = Joi.object({
   environment: Joi.string().valid('prod', 'staging').required(),
   appJeuneActif: Joi.boolean().default(false),
   ftJeuneModeNonAccompagneActif: Joi.boolean().default(false),
+  conseillerTest: Joi.object({
+    actif: Joi.boolean().default(false),
+    motDePasse: Joi.string().when('actif', {
+      is: true,
+      then: Joi.string().min(32).required(),
+      otherwise: Joi.optional()
+    })
+  }).default({ actif: false }),
   port: Joi.number(),
   publicAddress: Joi.string().required(),
   apis: Joi.object({

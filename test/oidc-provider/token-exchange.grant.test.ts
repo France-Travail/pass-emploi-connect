@@ -190,6 +190,110 @@ describe('TokenExchangeGrant', () => {
       })
     })
 
+    describe('compte conseiller test', () => {
+      const unContexte = (
+        params: Record<string, string> = {}
+      ): { oidc: { params: Record<string, string> }; body: object } => ({
+        oidc: { params: { subject_token: 'tok', ...params } },
+        body: {}
+      })
+
+      class InvalidTarget extends Error {}
+
+      beforeEach(() => {
+        opm.errors = { InvalidTarget } as unknown as typeof opm.errors
+      })
+
+      it('refuse un token pour un compte conseiller test ciblé', async () => {
+        // Given
+        const context = unContexte({
+          requested_token_sub: 'conseiller-test-milo-marie',
+          requested_sub_type: 'CONSEILLER'
+        })
+        validateJWTUsecase.execute.resolves(
+          success({
+            sub: 'CONSEILLER|MILO|id-auth',
+            userType: 'CONSEILLER',
+            userStructure: 'MILO'
+          })
+        )
+
+        // When
+        const promesse = tokenExchangeGrant.handler(
+          context as unknown as KoaContextWithOIDC
+        )
+
+        // Then
+        await expect(promesse).rejects.toThrow(InvalidTarget)
+        await expect(promesse).rejects.toThrow('compte_sans_idp_partenaire')
+        sinon.assert.notCalled(getAccessTokenUsecase.execute)
+      })
+
+      it('refuse un token quand l’appelant est un compte conseiller test', async () => {
+        // Given
+        const context = unContexte()
+        validateJWTUsecase.execute.resolves(
+          success({
+            sub: 'CONSEILLER|MILO|conseiller-test-milo-marie',
+            userType: 'CONSEILLER',
+            userStructure: 'MILO'
+          })
+        )
+
+        // When
+        const promesse = tokenExchangeGrant.handler(
+          context as unknown as KoaContextWithOIDC
+        )
+
+        // Then
+        await expect(promesse).rejects.toThrow(InvalidTarget)
+        await expect(promesse).rejects.toThrow('compte_sans_idp_partenaire')
+        sinon.assert.notCalled(getAccessTokenUsecase.execute)
+      })
+
+      it('refuse un token quand l’appelant est un conseiller test et la cible un jeune', async () => {
+        // Given
+        const context = unContexte({ requested_token_sub: 'sub_jeune' })
+        validateJWTUsecase.execute.resolves(
+          success({
+            sub: 'CONSEILLER|FRANCE_TRAVAIL|conseiller-test-france_travail-paul',
+            userType: 'CONSEILLER',
+            userStructure: 'FRANCE_TRAVAIL'
+          })
+        )
+
+        // When
+        const promesse = tokenExchangeGrant.handler(
+          context as unknown as KoaContextWithOIDC
+        )
+
+        // Then
+        await expect(promesse).rejects.toThrow(InvalidTarget)
+        sinon.assert.notCalled(getAccessTokenUsecase.execute)
+      })
+
+      it('appelle le use case pour un vrai compte', async () => {
+        // Given
+        const context = unContexte({ requested_token_sub: 'sub_jeune' })
+        validateJWTUsecase.execute.resolves(
+          success({
+            sub: 'CONSEILLER|MILO|id-auth',
+            userType: 'CONSEILLER',
+            userStructure: 'MILO'
+          })
+        )
+        getAccessTokenUsecase.execute.resolves(success(unTokenData()))
+
+        // When
+        await tokenExchangeGrant.handler(
+          context as unknown as KoaContextWithOIDC
+        )
+
+        // Then
+        sinon.assert.calledOnce(getAccessTokenUsecase.execute)
+      })
+    })
+
     it('erreur quand le subject token est introuvable', async () => {
       // Given
       const context = {}
