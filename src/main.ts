@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config'
 import { NestFactory } from '@nestjs/core'
+import { NestExpressApplication } from '@nestjs/platform-express'
 import { Logger } from 'nestjs-pino'
 import { AppModule } from './app.module'
 import { initializeAPMAgent } from './utils/monitoring/apm.init'
@@ -18,7 +19,8 @@ custom.setHttpOptionsDefaults({
 initializeAPMAgent()
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule)
+  const app = await NestFactory.create<NestExpressApplication>(AppModule)
+  app.disable('x-powered-by')
 
   const logger = app.get(Logger)
   app.useLogger(logger)
