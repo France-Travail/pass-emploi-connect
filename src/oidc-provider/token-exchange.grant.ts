@@ -105,7 +105,10 @@ export class TokenExchangeGrant {
       ...(requestedTokenSub && { actor_account_id: accountIdAppelant })
     }
 
-    if (estUnCompteConseillerTest(account.sub)) {
+    if (
+      estUnCompteConseillerTest(account.sub) ||
+      estUnCompteConseillerTest(Account.getSubFromAccountId(accountIdAppelant))
+    ) {
       rootLogger.warn(
         {
           context: 'TokenExchangeGrant',
