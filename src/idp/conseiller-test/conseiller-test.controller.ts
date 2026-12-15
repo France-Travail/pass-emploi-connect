@@ -22,7 +22,7 @@ import {
 const FORMAT_INTERACTION_ID = /^[A-Za-z0-9_-]{1,64}$/
 
 function formulaire(interactionId: string): string {
-  return `<!doctype html>
+  return String.raw`<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -37,9 +37,11 @@ button { margin-top: 1.5rem; }
 </head>
 <body>
 <h1>Connexion conseiller test</h1>
-<form method="post" action="/conseiller-test/connect/${interactionId}">
+<form method="post" action="/conseiller-test/connect/${encodeURIComponent(
+    interactionId
+  )}">
 <label>Identifiant
-<input type="text" name="identifiant" required maxlength="30" pattern="[a-z0-9\\-]{1,30}" autocomplete="off">
+<input type="text" name="identifiant" required maxlength="30" pattern="[a-z0-9\-]{1,30}" autocomplete="off">
 </label>
 <label>Structure
 <select name="structure">

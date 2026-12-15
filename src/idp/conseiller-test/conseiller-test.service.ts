@@ -28,10 +28,10 @@ import {
 import { erreurDeLogin, generateNewGrantId } from '../service/helpers'
 
 const IDP_LABEL = KC_IDP_HINT_CONSEILLER_TEST
-const STRUCTURES_AUTORISEES: User.Structure[] = [
+const STRUCTURES_AUTORISEES: ReadonlySet<string> = new Set([
   User.Structure.MILO,
   User.Structure.FRANCE_TRAVAIL
-]
+])
 const FORMAT_IDENTIFIANT = /^[a-z0-9-]{1,30}$/
 
 export interface CorpsConnexionConseillerTest {
@@ -45,7 +45,7 @@ function empreinte(valeur: string): Buffer {
 }
 
 function estUneStructureAutorisee(valeur: unknown): valeur is User.Structure {
-  return STRUCTURES_AUTORISEES.includes(valeur as User.Structure)
+  return typeof valeur === 'string' && STRUCTURES_AUTORISEES.has(valeur)
 }
 
 /**
