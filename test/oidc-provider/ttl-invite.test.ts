@@ -9,6 +9,7 @@ import {
   ProviderClass as ProviderClassType
 } from '../../src/oidc-provider/provider'
 import { TokenExchangeGrant } from '../../src/oidc-provider/token-exchange.grant'
+import { VerifierStatutFTUsecase } from '../../src/statut-ft/verifier-statut-ft.usecase'
 import { sinon, StubbedClass, stubClass } from '../test-utils'
 import { testConfig } from '../test-utils/module-for-testing'
 
@@ -94,13 +95,17 @@ describe('TTL du refresh token invité', () => {
     } as unknown as TokenExchangeGrant
     const passEmploiAPIClient: StubbedClass<PassEmploiAPIClient> =
       stubClass(PassEmploiAPIClient)
+    const verifierStatutFTUsecase = {
+      execute: async () => ({ structure: null, dispositif: null })
+    } as unknown as VerifierStatutFTUsecase
 
     const oidcService = new OidcService(
       testConfig(),
       opm,
       fakeRedis(),
       tokenExchangeGrant,
-      passEmploiAPIClient
+      passEmploiAPIClient,
+      verifierStatutFTUsecase
     )
     provider = oidcService.getProvider()
   })

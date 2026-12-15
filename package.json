@@ -21,7 +21,7 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node --enable-source-maps dist/main",
     "start:redis:db": "docker compose up -d redis",
-    "test:local": "yarn start:redis:db && REDIS_URL=redis://:myredispassword@redis:6379/0 vitest run",
+    "test:local": "yarn start:redis:db && REDIS_URL=redis://:myredispassword@localhost:6777/15 vitest run",
     "cover": "yarn test:local --coverage",
     "cover:report": "vitest run --coverage",
     "test": "yarn cover",
