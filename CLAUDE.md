@@ -28,7 +28,7 @@ Pas de scan sécurité local : il ne tourne qu'en CI (`security-checks.yml`).
 ## Architecture
 
 - `src/idp/` : un module par IdP (`milo-jeune`, `milo-conseiller`, `francetravail-jeune`,
-  `francetravail-conseiller`, `conseildepartemental-conseiller`, `invite`), tous sur `idp/service/IdpService`.
+  `francetravail-conseiller`, `conseildepartemental-conseiller`, `invite`, `conseiller-test`), tous sur `idp/service/IdpService`.
 - `src/oidc-provider/` : config et serveur OIDC (`oidc.service.ts` : clients `api`/`web`/`app`/`swagger`, TTL,
   grant custom `token-exchange.grant.ts`).
 - `src/token/`, `src/account/` (suppression de compte), `src/api/` (clients pass-emploi-api, France Travail),

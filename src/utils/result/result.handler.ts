@@ -7,7 +7,8 @@ export function redirectFailure(
   response: Response,
   failure: Failure,
   typeUtilisateur?: User.Type,
-  structureUtilisateur?: User.Structure
+  structureUtilisateur?: User.Structure,
+  statut: HttpStatus = HttpStatus.TEMPORARY_REDIRECT
 ): void {
   // eslint-disable-next-line no-process-env
   const errorCallbackUrl = process.env.CLIENT_WEB_ERROR_CALLBACK!
@@ -24,8 +25,5 @@ export function redirectFailure(
   if (failure.error.population) {
     params.set('population', failure.error.population)
   }
-  response.redirect(
-    HttpStatus.TEMPORARY_REDIRECT,
-    `${errorCallbackUrl}?${params}`
-  )
+  response.redirect(statut, `${errorCallbackUrl}?${params}`)
 }

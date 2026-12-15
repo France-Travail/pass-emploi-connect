@@ -123,6 +123,7 @@ export const rootLogger: PinoInstance = pino(
 // --- Redaction & sérialisation des bodies --------------------------------
 const SENSITIVE_KEY_PATTERNS = [
   'password',
+  'motdepasse',
   'pwd',
   'token',
   'secret',

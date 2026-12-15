@@ -16,6 +16,10 @@ import { Profil, User } from '../domain/user'
 import { PassEmploiAPIClient } from '../api/pass-emploi-api.client'
 import { RedisAdapter } from '../redis/redis.adapter'
 import { RedisInjectionToken } from '../redis/redis.provider'
+import {
+  estConseillerTestDisponible,
+  KC_IDP_HINT_CONSEILLER_TEST
+} from '../config/conseiller-test'
 import { pagePortail, STYLES_CARTE } from './page-portail'
 import { OIDC_PROVIDER_MODULE, OidcProviderModule, Provider } from './provider'
 import {
@@ -91,6 +95,9 @@ export class OidcService {
     private readonly tokenExchangeGrant: TokenExchangeGrant,
     private readonly passemploiapiService: PassEmploiAPIClient
   ) {
+    const conseillerTestDisponible = estConseillerTestDisponible(
+      this.configService
+    )
     const oidcPort = this.configService.get<string>('publicAddress')!
     const clients = this.configService.get('clients')
     this.jwks = this.configService.get<JWKS>('jwks')!
@@ -426,6 +433,10 @@ export class OidcService {
               return `/francetravail-conseiller/connect/${interaction.uid}`
             case 'conseildepartemental-conseiller':
               return `/conseildepartemental-conseiller/connect/${interaction.uid}`
+            case KC_IDP_HINT_CONSEILLER_TEST:
+              return conseillerTestDisponible
+                ? `/conseiller-test/connect/${interaction.uid}`
+                : `/choice/${interaction.uid}`
             default:
               return `/choice/${interaction.uid}`
           }
