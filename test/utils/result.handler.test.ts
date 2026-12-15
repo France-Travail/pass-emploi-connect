@@ -34,6 +34,33 @@ describe('redirectFailure', () => {
     expect(url.split('?').pop()).toBe('reason=Test+error')
   })
 
+  it('redirige avec le statut demandé quand il est explicite', () => {
+    // Given
+    const failure: Failure = {
+      error: {
+        code: 'ERROR_CODE',
+        message: ''
+      },
+      _isSuccess: false
+    }
+
+    // When
+    redirectFailure(
+      response,
+      failure,
+      User.Type.CONSEILLER,
+      User.Structure.MILO,
+      HttpStatus.SEE_OTHER
+    )
+
+    // Then
+    const [status, url] = response.redirect.getCall(0).args
+    expect(status).toBe(HttpStatus.SEE_OTHER)
+    expect(url.split('?').pop()).toBe(
+      `reason=ERROR_CODE&typeUtilisateur=${User.Type.CONSEILLER}&structureUtilisateur=MILO`
+    )
+  })
+
   it('retourne le code quand il attend la raison', () => {
     // Given
     const failure: Failure = {
