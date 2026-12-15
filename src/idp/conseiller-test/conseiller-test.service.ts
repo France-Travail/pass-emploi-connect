@@ -23,7 +23,8 @@ import {
 } from '../../utils/result/result'
 import {
   estConseillerTestDisponible,
-  KC_IDP_HINT_CONSEILLER_TEST
+  KC_IDP_HINT_CONSEILLER_TEST,
+  subConseillerTest
 } from '../../config/conseiller-test'
 import { erreurDeLogin, generateNewGrantId } from '../service/helpers'
 
@@ -137,7 +138,7 @@ export class ConseillerTestService {
       const application = interaction.params.application as string | undefined
 
       codeErreur = 'ApiPassEmploi'
-      const sub = `conseiller-test-${structure.toLowerCase()}-${identifiant}`
+      const sub = subConseillerTest(structure, identifiant)
       const nom = 'Test'
       const apiUserResult = await this.passemploiapi.putUser(sub, {
         nom,

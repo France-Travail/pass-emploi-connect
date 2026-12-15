@@ -1,5 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common'
 import { KoaContextWithOIDC } from 'oidc-provider'
+import {
+  ERREUR_COMPTE_SANS_IDP_PARTENAIRE,
+  estUnCompteConseillerTest
+} from '../config/conseiller-test'
 import { User } from '../domain/user'
 import { GetAccessTokenUsecase } from '../token/get-access-token.usecase'
 import { ValidateJWTUsecase } from '../token/verify-jwt.usecase'
@@ -99,6 +103,19 @@ export class TokenExchangeGrant {
     const labels = {
       account_id: Account.fromAccountToAccountId(account),
       ...(requestedTokenSub && { actor_account_id: accountIdAppelant })
+    }
+
+    if (estUnCompteConseillerTest(account.sub)) {
+      rootLogger.warn(
+        {
+          context: 'TokenExchangeGrant',
+          event: { action: 'token_failed', outcome: 'failure' },
+          labels,
+          error: { code: ERREUR_COMPTE_SANS_IDP_PARTENAIRE }
+        },
+        'token_failed'
+      )
+      throw new this.opm.errors.InvalidTarget(ERREUR_COMPTE_SANS_IDP_PARTENAIRE)
     }
 
     const resultTokenData = await this.getAccessTokenUsecase.execute({
