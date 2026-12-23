@@ -5271,13 +5271,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"npm-check-updates@npm:^19.2.0":
-  version: 19.6.5
-  resolution: "npm-check-updates@npm:19.6.5"
+"npm-check-updates@npm:^23.1.0":
+  version: 23.1.0
+  resolution: "npm-check-updates@npm:23.1.0"
   bin:
     ncu: build/cli.js
     npm-check-updates: build/cli.js
-  checksum: 10/ffd623f2c1e823520e0989da7cfa54d30a00401657308ebe02be70f5621b2ee890ff1b114c770ddc76d67fe487cf80700f7e70850cdcab74f0b10e7eae0b2357
+  checksum: 10/f6c0c83363b922cc1596a5e6834c9f578af2d9752734a3f287cddf0d18954512b20f23335f52ddc42b7f4547fb571ac092390adfb24109638ed83ae09dc22cd3
   languageName: node
   linkType: hard
 
@@ -5552,7 +5552,7 @@ __metadata:
     luxon: "npm:^3.4.4"
     nestjs-pino: "npm:^4.0.0"
     nock: "npm:^14.0.0"
-    npm-check-updates: "npm:^19.2.0"
+    npm-check-updates: "npm:^23.1.0"
     oidc-provider: "npm:~9.11.5"
     openid-client: "npm:^5.6.5"
     pino: "npm:^10.4.0"
